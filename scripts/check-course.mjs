@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { buildWorld } from '../public/src/shared/world.mjs';
 import { buildCourse } from '../public/src/shared/course.mjs';
 import { Race } from '../public/src/shared/sim.mjs';
+import { polyDistance } from '../public/src/shared/geometry.mjs';
 
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'map_data.json');
 const map = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -52,4 +53,13 @@ while (t < 600 && !car.finished) {
 console.log(car.finished ? `Bot im Ziel nach ${race.time.toFixed(1)} s` : 'BOT NICHT IM ZIEL nach 600 s',
   '| Runden:', car.lap, '| Rundenzeiten:', car.lapTimes.map(x => x.toFixed(1)).join(', '),
   '| Kollisionen (>3 m/s):', car.hits, '| max. Abstand zur Mittellinie:', maxOff.toFixed(1), 'm');
+if (!car.finished) {
+  const seg = route.segs[hint];
+  console.log(`DIAGNOSE: Auto bei (${car.x.toFixed(1)}, ${car.y.toFixed(1)}), Kurs-Abschnitt "${seg.name}" (Segment ${hint}/${route.segs.length}), nächster Checkpoint ${car.next}/${course.gates.length}, auf Straße: ${car.onRoad}`);
+  const near = [];
+  world.queryObstacles(car.x - 8, car.y - 8, car.x + 8, car.y + 8, o => { const d = polyDistance(car.x, car.y, o.pts, {}); if (d < 8) near.push(`${o.kind} ${d.toFixed(1)} m`); });
+  console.log('Hindernisse im Umkreis 8 m:', near.join(', ') || 'keine');
+  const b = course.barriers.map(b => [Math.hypot(b.x - car.x, b.y - car.y), b]).sort((a, c) => a[0] - c[0])[0];
+  if (b) console.log(`Nächste Absperrung: ${b[0].toFixed(1)} m entfernt (${b[1].name || 'ohne Namen'}, ${b[1].why})`);
+}
 process.exit(car.finished ? 0 : 3);
