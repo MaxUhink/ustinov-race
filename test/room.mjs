@@ -21,6 +21,9 @@ const lob = [...host.log].reverse().find(m => m.t === 'lobby');
 ok(lob.players.length === N, `Lobby zeigt ${lob.players.length} Spieler`);
 ok(new Set(lob.players.map(p => p.name)).size === N, 'Namen eindeutig (Anna, Anna 2)');
 
+const re = await open(); re.send({ t: 'join', name: 'Fahrer3', token: 'tok3', color: '#eceff1', kind: 'horse' }); await re.next(m => m.t === 'welcome'); await new Promise(r => setTimeout(r, 150));
+const lob2 = [...host.log].reverse().find(m => m.t === 'lobby'); const p3 = lob2.players.find(p => p.name === 'Fahrer3');
+ok(p3 && p3.kind === 'horse' && p3.color === '#eceff1', 'erneuter Beitritt mit neuer Wahl: weißes Pferd wird übernommen');
 host.send({ t: 'setup', course: 'kurz', laps: 2 }); host.send({ t: 'start' });
 const st = await pl[0].next(m => m.t === 'start');
 ok(st.course === 'kurz' && st.laps === 2 && st.players.length === N, 'Start: Strecke kurz, 2 Runden, 20 Spieler');

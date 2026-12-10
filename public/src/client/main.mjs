@@ -72,6 +72,28 @@ function updateItemUi(s) {
   if (lastItem && !it && lastItem === 'rocket' && s.race.phase === 'running') audio.rocket();
   lastItem = it;
 }
+let boardKey = '';
+function drawBoard(s) {
+  const el = $('board'), order = s.order; if (!order || !order.length) { el.classList.add('hidden'); return; }
+  const avail = el.clientHeight || 200, n = order.length;
+  const rh = Math.max(13, Math.min(26, Math.floor(avail / n) - 2)), fit = Math.max(3, Math.floor(avail / (rh + 2)));
+  let rows;   // alle sichtbar, sonst Fenster um die eigene Position (Führender bleibt oben)
+  if (n <= fit) rows = order.map((o, i) => [i, o]);
+  else {
+    const me = order.findIndex(o => o.id === s.localId), start = Math.max(1, Math.min(me - Math.floor((fit - 2) / 2), n - (fit - 1)));
+    rows = [[0, order[0]], ...order.slice(start, start + fit - 1).map((o, k) => [start + k, o])];
+  }
+  const key = rows.map(([i, o]) => i + ':' + o.id + o.fin).join() + rh;
+  if (key === boardKey) return; boardKey = key;
+  let html = '', prev = -1;
+  for (const [i, o] of rows) {
+    if (prev >= 0 && i > prev + 1) html += `<div class="brow gap" style="height:${rh}px">⋮</div>`;
+    const inf = s.info.get(o.id) || { name: '?', color: '#999', kind: 'auto' };
+    html += `<div class="brow${o.id === s.localId ? ' me' : ''}" style="height:${rh}px;font-size:${Math.min(13, rh - 3)}px"><span class="n">${o.fin ? '🏁' : i + 1}</span><span class="d" style="background:${inf.color}"></span><span class="t">${KINDS[inf.kind]?.icon || ''} ${String(inf.name).replace(/[<>&]/g, '')}</span></div>`;
+    prev = i;
+  }
+  el.innerHTML = html; el.classList.remove('hidden');
+}
 function courseById(id) {
   // jede Strecke mit eigener Welt (der Kursbau fügt Absperrungen als Hindernisse hinzu)
   if (!state.courseCache.has(id)) { const world = buildWorld(state.map); const c = buildCourse(world, courseConfig(id)); c.world = world; state.courseCache.set(id, c); }
@@ -93,7 +115,7 @@ function startLoop() {
 }
 function tickGame(dt) {
   const s = state.session, race = s.race, car = s.me, course = state.course;
-  s.update(dt, state.readInput()); sounds(race, car); if (s.boxes) updateItemUi(s);
+  s.update(dt, state.readInput()); sounds(race, car); if (s.boxes) { updateItemUi(s); drawBoard(s); }
   state.renderer.render(s); state.drawMini(car);
   const lapNow = Math.min(car.lap + 1, race.laps);
   const t = race.phase === 'running' ? race.time - car.lapStart : 0;
@@ -193,7 +215,7 @@ function startOnline() {
     state.podium = showPodium($('podium'), m, state.myId, '<p class="muted" style="text-align:center">Die Lehrkraft startet die nächste Runde.</p>', () => audio.reveal());
   }
   function toLobby() {
-    state.podium?.stop(); state.podium = null; state.session = null; document.body.classList.remove('ingame'); $('hud').innerHTML = ''; $('center').textContent = '';
+    state.podium?.stop(); state.podium = null; state.session = null; document.body.classList.remove('ingame'); $('board').classList.add('hidden'); boardKey = ''; $('hud').innerHTML = ''; $('center').textContent = '';
     $('help').classList.add('hidden'); showLobby();
   }
 }

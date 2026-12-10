@@ -65,6 +65,10 @@ export class Room {
     if (p) {                                                     // Wiederverbinden (z. B. WLAN-Aussetzer)
       if (p.conn && p.conn !== conn) { p.conn.player = null; try { p.conn.close?.(); } catch {} }
       p.conn = conn; p.connected = true; conn.player = p;
+      if (this.phase === 'lobby') {                                 // neue Wahl (Name/Farbe/Fahrzeug) beim erneuten Beitritt übernehmen
+        const n = cleanName(m.name); if (n && n !== p.name) { this.players.delete(p.id); p.name = this.uniqueName(n); this.players.set(p.id, p); }
+        if (COLORS.includes(m.color)) p.color = m.color; if (KINDS.includes(m.kind)) p.kind = m.kind;
+      }
     } else {
       if (this.players.size >= MAX_PLAYERS) return conn.send({ t: 'error', msg: 'Der Raum ist voll.' });
       p = { id: this.nextId++, token: token || Math.random().toString(36).slice(2), name: this.uniqueName(cleanName(m.name) || 'Fahrer'), color: this.validColor(m.color), kind: KINDS.includes(m.kind) ? m.kind : 'auto', conn, connected: true, car: null, lastT: 0 };
@@ -228,7 +232,7 @@ export class Room {
 
   sendState() {
     const order = this.standings(), rankOf = new Map(order.map((p, i) => [p.id, i + 1]));
-    const T = this.race.time, cars = order.map(p => [p.id, r1(p.car.x), r1(p.car.y), r2(p.car.heading), r1(p.car.vx), r1(p.car.vy), (p.stunUntil > T ? 1 : 0) | (p.boostUntil > T ? 2 : 0)]);
+    const T = this.race.time, cars = order.map(p => [p.id, r1(p.car.x), r1(p.car.y), r2(p.car.heading), r1(p.car.vx), r1(p.car.vy), (p.stunUntil > T ? 1 : 0) | (p.boostUntil > T ? 2 : 0) | (p.car.finished ? 4 : 0)]);
     const base = { t: 's', ph: this.phase, cd: r2(Math.max(0, this.race.countdown)), time: r2(this.race.time), cars, n: order.length,
       bx: [...this.taken].filter(([, until]) => until > T).map(([id]) => id), bn: this.bananas.map(b => [r1(b.x), r1(b.y)]), rk: this.rockets.map(r => [r1(r.x), r1(r.y), r2(r.h)]) };
     for (const p of this.players.values()) if (p.conn && p.car) {

@@ -66,6 +66,7 @@ export class NetSession {
       c.tx = a[1]; c.ty = a[2]; c.th = a[3]; c.vx = a[4]; c.vy = a[5]; c.flags = a[6] | 0; c.tAt = performance.now();
       if (Math.hypot(c.tx - c.x, c.ty - c.y) > 25) { c.x = c.tx; c.y = c.ty; c.heading = c.th; }
     }
+    this.order = (m.cars || []).map(a => ({ id: a[0], fin: !!(a[6] & 4) }));
     this.taken = new Set(m.bx || []); this.bananas = m.bn || []; this.rockets = m.rk || [];
     if (m.me) {
       const me = this.me; this.rank = m.me.rank; this.item = m.me.item || null;
