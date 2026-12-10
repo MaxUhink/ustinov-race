@@ -176,7 +176,7 @@ export function buildCourse(world, cfg = COURSE) {
     const a = g.nodes.get(from), b = g.nodes.get(edge.a === from ? edge.b : edge.a);
     const t = Math.max(0, Math.min(1, pos / edge.len)), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
     if (barriers.some(o => Math.hypot(o.x - x, o.y - y) < 3)) return;
-    const tx = (b.x - a.x) / edge.len, ty = (b.y - a.y) / edge.len, hl = edge.hw + 0.7, th = 0.6, nx = -ty, ny = tx;
+    const tx = (b.x - a.x) / edge.len, ty = (b.y - a.y) / edge.len, hl = edge.hw + 0.7, th = 2.0, nx = -ty, ny = tx;
     barriers.push({
       x, y, tx, ty, halfLen: hl, why, name: edge.name,
       pts: [[x - nx * hl - tx * th, y - ny * hl - ty * th], [x + nx * hl - tx * th, y + ny * hl - ty * th], [x + nx * hl + tx * th, y + ny * hl + ty * th], [x - nx * hl + tx * th, y - ny * hl + ty * th]]

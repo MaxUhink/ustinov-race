@@ -10,6 +10,7 @@ import { createNet } from './net.mjs';
 import { showPodium, fmtTime as fmt } from './podium.mjs';
 import { createAudio } from './audio.mjs';
 import { KINDS } from './vehicles.mjs';
+import { QUOTES, MOTTOS } from './ustinov.mjs';
 import { ITEMS, placeBoxes } from '../shared/items.mjs';
 const audio = createAudio();
 
@@ -138,7 +139,15 @@ function startSolo() {
 }
 
 // ---------------- Mehrspieler ----------------
+function rotateTexts() {
+  const q = $('quote'), m = $('motto'); let i = 0, j = 0;
+  const show = (el, t) => { el.style.opacity = 0; setTimeout(() => { el.textContent = t; el.style.opacity = 1; }, 400); };
+  q.textContent = '„' + QUOTES[0] + '“'; m.textContent = MOTTOS[0];
+  setInterval(() => { j = (j + 1) % MOTTOS.length; show(m, MOTTOS[j]); }, 5000);
+  setInterval(() => { i = (i + 1) % QUOTES.length; show(q, '„' + QUOTES[i] + '“'); }, 10000);
+}
 function startOnline() {
+  rotateTexts();
   const lobby = $('lobby'); lobby.classList.remove('hidden');
   let myKind = localStorage.getItem('ur-kind') || 'auto'; if (!KINDS[myKind]) myKind = 'auto';
   let swapOn = localStorage.getItem('ur-swap') === '1'; document.body.classList.toggle('swap', swapOn);

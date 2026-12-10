@@ -3,6 +3,10 @@ import { CAR, ROAD_STYLE, ROAD_WIDTH, DEFAULT_ROAD_WIDTH } from '../shared/confi
 import { ITEMS } from '../shared/items.mjs';
 import { drawVehicle } from './vehicles.mjs';
 
+const imgRing = new Image(); imgRing.src = 'assets/pug-ring.png';
+const imgLogo = new Image(); imgLogo.src = 'assets/pug-logo.png';
+const ready = im => im.complete && im.naturalWidth > 0;
+
 const COL = {
   grass: '#8fbf7a', school: '#cfe3a6', schoolEdge: '#7fa04f', pitch: '#6fae5e', pitchLine: 'rgba(255,255,255,.85)',
   casing: '#4a4d52', building: '#c9bcab', buildingEdge: '#8b7c6a', schoolB: '#f08a3c', schoolBEdge: '#9c4a10'
@@ -138,21 +142,28 @@ export function createRenderer(canvas, world, course) {
     ctx.fillStyle = COL.building; ctx.strokeStyle = COL.buildingEdge; ctx.lineWidth = .3; ctx.fill(buildingsPath); ctx.stroke(buildingsPath);
     ctx.fillStyle = '#f5cfa6'; ctx.strokeStyle = '#b07a45'; ctx.lineWidth = .35; ctx.fill(school2Path); ctx.stroke(school2Path);
     ctx.fillStyle = COL.schoolB; ctx.strokeStyle = COL.schoolBEdge; ctx.lineWidth = .45; ctx.fill(schoolPath); ctx.stroke(schoolPath);
-    if (world.mainSchool && world.mainSchoolCenter) {
+    if (world.mainSchool && world.mainSchoolCenter) {      // Schullogo groß auf dem Schulgelände
       const c = world.mainSchoolCenter;
       if (c[0] > vx0 - 60 && c[0] < vx1 + 60 && c[1] > vy0 - 60 && c[1] < vy1 + 60) {
-        ctx.font = 'bold 3px system-ui, Arial'; ctx.textAlign = 'center'; ctx.lineWidth = .6; ctx.strokeStyle = 'rgba(80,30,0,.9)'; ctx.fillStyle = '#fff';
-        const t = world.mainSchool.name || 'Schule'; ctx.strokeText(t, c[0], c[1]); ctx.fillText(t, c[0], c[1]);
+        if (ready(imgLogo)) {
+          const w = 64, h = w * imgLogo.naturalHeight / imgLogo.naturalWidth;
+          ctx.fillStyle = 'rgba(255,255,255,.86)'; ctx.beginPath(); ctx.roundRect(c[0] - w / 2 - 3, c[1] - h / 2 - 3, w + 6, h + 6, 4); ctx.fill();
+          ctx.drawImage(imgLogo, c[0] - w / 2, c[1] - h / 2, w, h);
+        } else {
+          ctx.font = 'bold 3px system-ui, Arial'; ctx.textAlign = 'center'; ctx.lineWidth = .6; ctx.strokeStyle = 'rgba(80,30,0,.9)'; ctx.fillStyle = '#fff';
+          const t = world.mainSchool.name || 'Schule'; ctx.strokeText(t, c[0], c[1]); ctx.fillText(t, c[0], c[1]);
+        }
       }
     }
 
-    // Absperrbaken (rot-weiß)
+    // Hindernisse am Straßenende: Reihe aus PUG-Farbkreisen (Kollisionsfläche = Platte, 4 m tief)
     for (const b of course.barriers) {
       if (b.x < vx0 - 10 || b.x > vx1 + 10 || b.y < vy0 - 10 || b.y > vy1 + 10) continue;
       ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.ty, b.tx) + Math.PI / 2);
-      const L = b.halfLen * 2, n = Math.max(3, Math.round(L / 0.9)), sl = L / n;
-      for (let i = 0; i < n; i++) { ctx.fillStyle = i % 2 ? '#fff' : '#d32f2f'; ctx.fillRect(-b.halfLen + i * sl, -0.6, sl + .02, 1.2); }
-      ctx.strokeStyle = '#222'; ctx.lineWidth = .15; ctx.strokeRect(-b.halfLen, -0.6, L, 1.2);
+      const L = b.halfLen * 2, T = 2.0;
+      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.strokeStyle = 'rgba(60,70,90,.8)'; ctx.lineWidth = .18; ctx.beginPath(); ctx.roundRect(-b.halfLen, -T, L, T * 2, 1.2); ctx.fill(); ctx.stroke();
+      if (ready(imgRing)) { const n = Math.max(1, Math.round(L / (T * 2))), d = Math.min(L / n, T * 2.3); for (let i = 0; i < n; i++) ctx.drawImage(imgRing, -b.halfLen + (i + .5) * (L / n) - d / 2, -d / 2, d, d); }
+      else { const n = Math.max(3, Math.round(L / 0.9)), sl = L / n; for (let i = 0; i < n; i++) { ctx.fillStyle = i % 2 ? '#fff' : '#d32f2f'; ctx.fillRect(-b.halfLen + i * sl, -0.6, sl + .02, 1.2); } }
       ctx.restore();
     }
 

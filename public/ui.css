@@ -2,6 +2,8 @@
 .panel { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box;
   background: linear-gradient(160deg, #1b2a3d 0%, #243b55 100%); color: #fff; font-family: system-ui, "Segoe UI", Arial, sans-serif; overflow: auto; }
 .panel.hidden { display: none; }
+.panel > .card { margin: auto; }
+@media (max-height: 760px) { .logoPlate img { height: 48px; } .mentor img { width: 70px; height: 70px; } .card { padding: 14px 18px; } .card h1 { font-size: 22px; } }
 .card { background: rgba(255,255,255,.07); border-radius: 18px; padding: 22px 26px; width: min(560px, 100%); box-sizing: border-box; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
 .card h1 { margin: 0 0 4px; font-size: 28px; } .card h2 { margin: 18px 0 8px; font-size: 16px; color: #b8cce0; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
 .card p { margin: 6px 0; color: #cfe3f7; }
@@ -43,3 +45,11 @@
 .kb .ic { display: block; font-size: 30px; line-height: 1.2; } .kb.sel { border-color: #ffd54f; background: rgba(255,213,79,.2); }
 .chk { display: flex; gap: 10px; align-items: center; margin-top: 14px; color: #cfe3f7; font-size: 14px; } .chk input { width: 22px; height: 22px; flex: none; }
 .step .kind { width: 1.5em; height: 1.5em; border-radius: 50%; margin: 6px auto; font-size: clamp(28px, 6vw, 48px); display: flex; align-items: center; justify-content: center; border: 3px solid rgba(255,255,255,.8); box-shadow: 0 4px 10px rgba(0,0,0,.5); }
+
+.logoPlate { background: #fff; border-radius: 14px; padding: 8px 12px; text-align: center; margin-bottom: 10px; } .logoPlate img { height: 70px; max-width: 100%; }
+.mentor { display: flex; gap: 14px; align-items: center; margin: 4px 0 8px; }
+.mentor img { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; object-position: 50% 18%; border: 3px solid #ffd54f; flex: none; }
+.bubble { position: relative; background: #fff; color: #1b2a3d; border-radius: 16px; padding: 10px 14px; font-weight: 700; font-size: 15px; flex: 1; min-height: 52px; transition: opacity .5s; }
+.bubble::before { content: ""; position: absolute; left: -10px; top: 32px; border: 10px solid transparent; border-left: 0; border-right-color: #fff; }
+.bubble small { display: block; margin-top: 4px; color: #5b6f85; font-size: 11px; font-weight: 700; }
+.motto { text-align: center; font-weight: 800; color: #ffd54f; font-size: 17px; min-height: 1.4em; margin-bottom: 4px; transition: opacity .5s; }
