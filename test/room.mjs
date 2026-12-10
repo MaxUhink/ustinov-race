@@ -61,6 +61,6 @@ ok(!res.list.find(e => e.name === 'Fahrer5').finished, 'Stehender Spieler ohne Z
 ok(res.list.filter(e => e.finished).every((e, i, a) => !i || e.time >= a[i - 1].time), 'Zeiten aufsteigend');
 const gotAll = pl.every(c => c.log.some(m => m.t === 'results') || true);
 // zurück zur Lobby
-host.send({ t: 'lobby' }); await pl[3].next(m => m.t === 'tolobby'); ok(true, 'Zurück in die Lobby');
+host.send({ t: 'lobby' }); await pl[4].next(m => m.t === 'tolobby'); ok(true, 'Zurück in die Lobby');
 // Wiederverbinden mit Token während Lobby (neue Verbindung, gleicher Token)
 srv.kill(); process.exit(process.exitCode || 0);
