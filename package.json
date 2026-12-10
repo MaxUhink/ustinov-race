@@ -1,0 +1,14 @@
+{
+  "name": "ustinov-race",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "2D-Top-Down-Autorennen rund um die Peter-Ustinov-Gesamtschule Monheim (OSM-Daten)",
+  "scripts": {
+    "fetch-map": "node scripts/fetch-map.mjs",
+    "demo-map": "node scripts/make-demo-map.mjs",
+    "check": "node scripts/check-course.mjs",
+    "start": "node server.mjs"
+  },
+  "engines": { "node": ">=18" }
+}

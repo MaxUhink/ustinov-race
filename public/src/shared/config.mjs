@@ -1,0 +1,43 @@
+// Zentrale Einstellungen. Alles in Metern / Sekunden. Läuft im Browser UND in Node (spätere Server-Simulation).
+
+// Fahrbahnbreite in Metern je highway-Tag (Gesamtbreite, nicht Halbbreite)
+export const ROAD_WIDTH = {
+  motorway: 14, trunk: 12, primary: 10, secondary: 8.5, tertiary: 7,
+  unclassified: 6, residential: 6, living_street: 5, service: 4, track: 3.5,
+  pedestrian: 4, footway: 3, path: 3, cycleway: 3, bridleway: 3
+};
+export const DEFAULT_ROAD_WIDTH = 5;
+// Wege, die nicht befahrbar sind (werden nur dünn gezeichnet, nicht im Routing-Graph, keine Fahrbahn)
+export const NON_DRIVABLE = new Set(['steps', 'proposed', 'construction', 'elevator', 'corridor', 'platform', 'raceway']);
+
+export const ROAD_STYLE = {   // Füllfarbe je highway-Tag (Rest: default)
+  primary: '#6a6d73', secondary: '#6a6d73', tertiary: '#6a6d73', residential: '#6a6d73', unclassified: '#6a6d73',
+  living_street: '#767a80', service: '#80848a', track: '#a39b86',
+  pedestrian: '#b9ae9d', footway: '#b3a898', path: '#b3a898', cycleway: '#a9857f',
+  default: '#6a6d73'
+};
+
+export const COURSE = {
+  // Reihenfolge der Straßen des Rundkurses. Die erste ist die Start-/Zielstraße.
+  streets: ['Falkenstraße', 'Rabenstraße', 'Knipprather Straße'],
+  // Straßen, deren Namen in der Karte vorhanden sein sollten (nur für Warnungen)
+  expectedStreets: ['Falkenstraße', 'Rabenstraße', 'Knipprather Straße', 'Baumberger Chaussee'],
+  startOffset: 22,        // Start-/Ziellinie so viele Meter hinter dem Knoten (nicht mitten auf der Kreuzung)
+  gateSpacing: 110,       // Checkpoint-Abstand (m)
+  gateExtra: 4,           // Checkpoint-Breite = Fahrbahn + 2*gateExtra
+  deadEndMax: 60,         // Absperrung spätestens nach so vielen Metern abseits des Kurses
+  barrierMinOffset: 8,    // Absperrung mind. so weit von der Kreuzung entfernt
+  laps: 3,
+  countdown: 3
+};
+
+export const CAR = { length: 4.2, width: 1.9, circleR: 1.0, circleOffsets: [-1.4, 0, 1.4] };
+
+export const PHYS = {
+  accel: 16, brake: 32, reverseAccel: 8, maxReverse: 9,
+  maxSpeed: 31, maxSpeedGrass: 10,         // m/s  (31 m/s = 112 km/h)
+  coastRoad: 0.25, coastGrass: 1.2,
+  maxTurn: 2.0,                            // rad/s bei idealer Geschwindigkeit
+  grip: 7.0, gripHandbrake: 1.3,           // seitliche Dämpfung (1/s): kleiner = mehr Drift
+  restitution: 0.35, wallFriction: 0.96
+};

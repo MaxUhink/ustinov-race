@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Netz-Test für das Schulnetz</title>
+<style>body{font:18px system-ui,Arial;max-width:680px;margin:20px auto;padding:0 14px}li{margin:10px 0}.ok{color:#1b7f2a}.no{color:#b3261e}small{color:#555;display:block}</style></head>
+<body>
+<h1>Netz-Test</h1>
+<p>Diese Seite einmal auf einem <b>Schul-PC</b> öffnen. Sie prüft, was im Schulnetz erreichbar ist.</p>
+<ul id="r"></ul>
+<script>
+const r = document.getElementById('r');
+function add(name, p, hint) {
+  const li = document.createElement('li'); li.textContent = name + ' … prüfe'; r.appendChild(li);
+  const t = setTimeout(() => done(false, 'Zeitüberschreitung'), 8000); let fin = false;
+  function done(ok, info) { if (fin) return; fin = true; clearTimeout(t); li.className = ok ? 'ok' : 'no'; li.textContent = (ok ? '✅ ' : '❌ ') + name; const s = document.createElement('small'); s.textContent = ok ? (info || '') : hint + (info ? ' (' + info + ')' : ''); li.appendChild(s); }
+  p(done);
+}
+add('Diese Webseite wurde geladen (https)', d => d(true, location.origin), '');
+add('Kartenserver OpenStreetMap (Overpass) erreichbar', d => fetch('https://overpass-api.de/api/status').then(x => d(x.ok, 'HTTP ' + x.status)).catch(e => d(false, e.message)), 'Spiel nutzt dann die auf GitHub vorbereitete Karte – kein Problem, solange die Seite selbst lädt.');
+add('WebSocket (Echtzeit-Verbindung) möglich', d => { try { const w = new WebSocket('wss://ws.postman-echo.com/raw'); w.onopen = () => { w.send('x'); }; w.onmessage = () => { d(true, 'Echo erhalten'); w.close(); }; w.onerror = () => d(false, 'Verbindung abgelehnt'); } catch (e) { d(false, e.message); } }, 'Multiplayer über WebSocket-Server wäre blockiert; Alternativen prüfen.');
+add('WebRTC (Direktverbindung zwischen Browsern) verfügbar', d => { try { const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }); pc.createDataChannel('x'); let got = false; pc.onicecandidate = e => { if (e.candidate && !got) { got = true; d(true, 'ICE-Kandidat: ' + e.candidate.type); pc.close(); } }; pc.createOffer().then(o => pc.setLocalDescription(o)); } catch (e) { d(false, e.message); } }, 'Direktverbindungen wären blockiert.');
+</script></body></html>

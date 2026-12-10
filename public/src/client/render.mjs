@@ -1,0 +1,179 @@
+// Canvas-Rendering. Alle Zeichnungen in Weltmeter-Koordinaten (Kamera = Transform).
+import { CAR, ROAD_STYLE, ROAD_WIDTH, DEFAULT_ROAD_WIDTH } from '../shared/config.mjs';
+
+const COL = {
+  grass: '#8fbf7a', school: '#cfe3a6', schoolEdge: '#7fa04f', pitch: '#6fae5e', pitchLine: 'rgba(255,255,255,.85)',
+  casing: '#4a4d52', building: '#c9bcab', buildingEdge: '#8b7c6a', schoolB: '#f08a3c', schoolBEdge: '#9c4a10'
+};
+
+export function createRenderer(canvas, world, course) {
+  const ctx = canvas.getContext('2d');
+  const cam = { x: 0, y: 0, ppm: 8 };
+  let debug = false;
+  const skids = [];   // Reifenspuren [x1,y1,x2,y2,alpha]
+
+  const poly = pts => { const p = new Path2D(); pts.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); p.closePath(); return p; };
+  const line = pts => { const p = new Path2D(); pts.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); return p; };
+
+  // Straßen: je Typ ein Pfad, damit nur ~10 Strokes pro Frame nötig sind
+  const groups = new Map();
+  for (const r of [...world.roads, ...world.decorRoads]) {
+    const kind = r.kind, width = r.hw ? r.hw * 2 : 1.2;
+    const k = kind + '|' + width;
+    let g = groups.get(k); if (!g) groups.set(k, g = { kind, width, path: new Path2D(), decor: !r.hw });
+    r.pts.forEach((p, i) => i ? g.path.lineTo(p[0], p[1]) : g.path.moveTo(p[0], p[1]));
+  }
+  const roadGroups = [...groups.values()].sort((a, b) => a.width - b.width);
+
+  const buildingsPath = new Path2D(), schoolPath = new Path2D();
+  for (const b of world.buildings) (b.school ? schoolPath : buildingsPath).addPath(poly(b.pts));
+  const areaPaths = world.schools.map(s => poly(s.pts));
+  const pitchPaths = world.pitches.map(s => poly(s.pts));
+  const routePath = new Path2D();
+  course.route.segs.forEach((s, i) => { if (i === 0) routePath.moveTo(s.ax, s.ay); routePath.lineTo(s.bx, s.by); });
+  routePath.closePath();
+
+  function resize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    return dpr;
+  }
+
+  function drawCar(c, color, label, mine) {
+    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.heading);
+    const L = CAR.length, W = CAR.width;
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-L / 2 + .25, -W / 2 + .3, L, W);
+    ctx.fillStyle = '#151515';
+    for (const [x, y] of [[-L * .3, -W / 2 - .1], [L * .2, -W / 2 - .1], [-L * .3, W / 2 - .3], [L * .2, W / 2 - .3]]) ctx.fillRect(x - .5, y, 1.1, .4);
+    ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = .12;
+    ctx.beginPath(); ctx.roundRect(-L / 2, -W / 2, L, W, .5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-L * .22, -W * .38, L * .38, W * .76);
+    ctx.fillStyle = 'rgba(195,228,255,.95)'; ctx.fillRect(L * .16, -W * .36, L * .1, W * .72);
+    ctx.fillStyle = '#fff3a0'; ctx.fillRect(L / 2 - .3, -W / 2 + .15, .25, .4); ctx.fillRect(L / 2 - .3, W / 2 - .55, .25, .4);
+    ctx.restore();
+    if (label) {
+      ctx.save(); ctx.translate(c.x, c.y - 3.2); ctx.font = 'bold 1.6px system-ui, Arial'; ctx.textAlign = 'center';
+      ctx.lineWidth = .35; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(label, 0, 0);
+      ctx.fillStyle = mine ? '#ffd54f' : '#fff'; ctx.fillText(label, 0, 0); ctx.restore();
+    }
+  }
+
+  function arrow(a) {
+    ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(Math.atan2(a.dy, a.dx));
+    const s = a.size;
+    ctx.fillStyle = 'rgba(255,213,79,.95)'; ctx.strokeStyle = 'rgba(60,40,0,.8)'; ctx.lineWidth = .15;
+    ctx.beginPath(); ctx.moveTo(s * 1.1, 0); ctx.lineTo(0, -s * .95); ctx.lineTo(0, -s * .38); ctx.lineTo(-s * 1.0, -s * .38);
+    ctx.lineTo(-s * 1.0, s * .38); ctx.lineTo(0, s * .38); ctx.lineTo(0, s * .95); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  function render(session, hudInfo) {
+    const dpr = resize(), car = session.me;
+    // Kamera: folgt dem Auto, Zoom nimmt mit Tempo ab
+    const sp = Math.min(Math.hypot(car.vx, car.vy) / 31, 1);
+    const targetPpm = (innerHeight / (80 + 55 * sp));
+    cam.ppm += (targetPpm - cam.ppm) * 0.05;
+    const lx = car.x + car.vx * 0.35, ly = car.y + car.vy * 0.35;
+    cam.x += (lx - cam.x) * 0.15; cam.y += (ly - cam.y) * 0.15;
+    if (!cam.init) { cam.x = car.x; cam.y = car.y; cam.init = true; }
+    const k = cam.ppm * dpr, W = canvas.width, H = canvas.height;
+    const vx0 = cam.x - W / 2 / k, vx1 = cam.x + W / 2 / k, vy0 = cam.y - H / 2 / k, vy1 = cam.y + H / 2 / k;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = COL.grass; ctx.fillRect(0, 0, W, H);
+    ctx.setTransform(k, 0, 0, k, W / 2 - cam.x * k, H / 2 - cam.y * k);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+
+    // Flächen
+    ctx.fillStyle = COL.school; ctx.strokeStyle = COL.schoolEdge; ctx.lineWidth = .5; ctx.setLineDash([2, 1.5]);
+    for (const p of areaPaths) { ctx.fill(p); ctx.stroke(p); }
+    ctx.setLineDash([]);
+    ctx.fillStyle = COL.pitch; ctx.strokeStyle = COL.pitchLine; ctx.lineWidth = .35;
+    for (const p of pitchPaths) { ctx.fill(p); ctx.stroke(p); }
+
+    // Straßen: erst Einfassung, dann Belag
+    for (const g of roadGroups) { if (g.decor) continue; ctx.strokeStyle = COL.casing; ctx.lineWidth = g.width + 0.9; ctx.stroke(g.path); }
+    for (const g of roadGroups) {
+      ctx.strokeStyle = g.decor ? '#b3a898' : (ROAD_STYLE[g.kind] || ROAD_STYLE.default); ctx.lineWidth = g.width; ctx.stroke(g.path);
+    }
+    // Haupt-Rundkurs: gestrichelte Mittellinie in Gelb
+    ctx.strokeStyle = 'rgba(255,213,79,.95)'; ctx.lineWidth = .5; ctx.setLineDash([3, 3]); ctx.lineCap = 'butt'; ctx.stroke(routePath); ctx.setLineDash([]); ctx.lineCap = 'round';
+    for (const a of course.arrows) if (a.x > vx0 - 10 && a.x < vx1 + 10 && a.y > vy0 - 10 && a.y < vy1 + 10) arrow(a);
+
+    // Checkpoints
+    for (const g of course.gates) {
+      if (g.x < vx0 - 20 || g.x > vx1 + 20 || g.y < vy0 - 20 || g.y > vy1 + 20) continue;
+      const isNext = g.i === car.next;
+      if (g.i === 0) {
+        ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(Math.atan2(g.ty, g.tx));
+        const n = Math.round(g.hw * 2 / 1), cs = g.hw * 2 / n;
+        for (let r = 0; r < n; r++) for (let c = 0; c < 2; c++) { ctx.fillStyle = (r + c) % 2 ? '#111' : '#fff'; ctx.fillRect(-1 + c, -g.hw + r * cs, 1, cs); }
+        ctx.restore();
+      } else {
+        ctx.strokeStyle = isNext ? 'rgba(80,255,140,.95)' : 'rgba(255,255,255,.55)'; ctx.lineWidth = isNext ? .55 : .3; ctx.setLineDash([1.2, 1]);
+        ctx.beginPath(); ctx.moveTo(g.a[0], g.a[1]); ctx.lineTo(g.b[0], g.b[1]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.font = 'bold 2.2px system-ui, Arial'; ctx.textAlign = 'center'; ctx.fillStyle = isNext ? '#5dff9a' : 'rgba(255,255,255,.85)';
+        ctx.lineWidth = .4; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(String(g.i), g.b[0], g.b[1] - 0.8); ctx.fillText(String(g.i), g.b[0], g.b[1] - 0.8);
+      }
+    }
+
+    // Reifenspuren
+    ctx.lineWidth = .3; ctx.lineCap = 'butt';
+    for (let i = skids.length - 1; i >= 0; i--) { const s = skids[i]; s[4] -= 0.0025; if (s[4] <= 0) { skids.splice(i, 1); continue; } ctx.strokeStyle = `rgba(20,20,20,${s[4]})`; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3]); ctx.stroke(); }
+    ctx.lineCap = 'round';
+    if (car.slip > 3.2 && car.onRoad) {
+      const fx = Math.cos(car.heading), fy = Math.sin(car.heading);
+      for (const side of [-.8, .8]) { const x = car.x - fx * 1.4 - fy * side, y = car.y - fy * 1.4 + fx * side; const prev = car._skid && car._skid[side > 0 ? 1 : 0]; if (prev) skids.push([prev[0], prev[1], x, y, .5]); (car._skid ||= [])[side > 0 ? 1 : 0] = [x, y]; }
+      if (skids.length > 600) skids.splice(0, 100);
+    } else car._skid = null;
+
+    // Gebäude (mit Schatten)
+    ctx.save(); ctx.translate(.9, .9); ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fill(buildingsPath); ctx.fill(schoolPath); ctx.restore();
+    ctx.fillStyle = COL.building; ctx.strokeStyle = COL.buildingEdge; ctx.lineWidth = .3; ctx.fill(buildingsPath); ctx.stroke(buildingsPath);
+    ctx.fillStyle = COL.schoolB; ctx.strokeStyle = COL.schoolBEdge; ctx.lineWidth = .45; ctx.fill(schoolPath); ctx.stroke(schoolPath);
+    for (const b of world.buildings) if (b.school && b.name) {
+      const c = centroid(b.pts); if (c[0] < vx0 - 40 || c[0] > vx1 + 40 || c[1] < vy0 - 40 || c[1] > vy1 + 40) continue;
+      ctx.font = 'bold 2.4px system-ui, Arial'; ctx.textAlign = 'center'; ctx.lineWidth = .5; ctx.strokeStyle = 'rgba(80,30,0,.9)'; ctx.fillStyle = '#fff';
+      ctx.strokeText(b.name, c[0], c[1]); ctx.fillText(b.name, c[0], c[1]);
+    }
+
+    // Absperrbaken (rot-weiß)
+    for (const b of course.barriers) {
+      if (b.x < vx0 - 10 || b.x > vx1 + 10 || b.y < vy0 - 10 || b.y > vy1 + 10) continue;
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.ty, b.tx) + Math.PI / 2);
+      const L = b.halfLen * 2, n = Math.max(3, Math.round(L / 0.9)), sl = L / n;
+      for (let i = 0; i < n; i++) { ctx.fillStyle = i % 2 ? '#fff' : '#d32f2f'; ctx.fillRect(-b.halfLen + i * sl, -0.6, sl + .02, 1.2); }
+      ctx.strokeStyle = '#222'; ctx.lineWidth = .15; ctx.strokeRect(-b.halfLen, -0.6, L, 1.2);
+      ctx.restore();
+    }
+
+    // Straßennamen
+    const px = cam.ppm;
+    for (const l of world.labels) {
+      if (l.size * px < 7) continue;
+      if (l.x < vx0 - 40 || l.x > vx1 + 40 || l.y < vy0 - 40 || l.y > vy1 + 40) continue;
+      ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.ang);
+      ctx.font = `bold ${l.size * 0.8}px system-ui, Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = l.size * .16; ctx.strokeStyle = 'rgba(40,42,46,.85)'; ctx.strokeText(l.text, 0, 0);
+      ctx.fillStyle = '#fff'; ctx.fillText(l.text, 0, 0); ctx.restore();
+    }
+    ctx.textBaseline = 'alphabetic';
+
+    // Autos
+    for (const c of session.race.cars.values()) drawCar(c, c.id === session.localId ? '#e53935' : '#1e88e5', c.id === session.localId ? '' : String(c.id), false);
+
+    if (debug) drawDebug();
+    return cam;
+  }
+
+  function drawDebug() {
+    ctx.lineWidth = .3; ctx.strokeStyle = 'rgba(255,0,255,.8)';
+    for (const e of course.graph.edges) { const a = course.graph.nodes.get(e.a), b = course.graph.nodes.get(e.b); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+    ctx.fillStyle = '#f0f'; for (const n of course.graph.nodes.values()) ctx.fillRect(n.x - .5, n.y - .5, 1, 1);
+    ctx.strokeStyle = 'rgba(0,200,255,.9)'; for (const o of world.obstacles) { if (o.kind === 'building' || o.kind === 'school') continue; ctx.beginPath(); o.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke(); }
+  }
+
+  return { render, toggleDebug: () => (debug = !debug), cam };
+}
+
+function centroid(pts) { let x = 0, y = 0; for (const p of pts) { x += p[0]; y += p[1]; } return [x / pts.length, y / pts.length]; }

@@ -1,0 +1,46 @@
+name: Karte laden und Spiel veröffentlichen
+
+# Manuell starten: GitHub-App/Browser -> Actions -> "Karte laden und Spiel veröffentlichen" -> Run workflow
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Echte Karte von OpenStreetMap holen
+        # Bei Überlastung von Overpass: weiterlaufen, dann bleibt die vorhandene Karte erhalten
+        run: node scripts/fetch-map.mjs
+        continue-on-error: true
+      - name: Rundkurs prüfen (Ausgabe im Protokoll ansehen)
+        run: node scripts/check-course.mjs 1
+        continue-on-error: true
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

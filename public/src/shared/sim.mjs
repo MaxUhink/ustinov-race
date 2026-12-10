@@ -1,0 +1,116 @@
+// Spiel-Simulation: Arcade-Fahrphysik, Kollisionen, Rundenlogik.
+// Deterministisch bei gleichem Input + dt -> kann später auf dem Server (autoritativ) und im Client (Vorhersage) laufen.
+import { PHYS, CAR } from './config.mjs';
+import { polyDistance, segIntersect } from './geometry.mjs';
+
+export const NO_INPUT = Object.freeze({ throttle: 0, brake: 0, steer: 0, handbrake: false });
+
+export function createCar(id, pose) {
+  return {
+    id, x: pose.x, y: pose.y, heading: pose.heading, vx: 0, vy: 0, speed: 0, steer: 0,
+    onRoad: true, slip: 0, hits: 0, lastHit: 0,
+    next: 1, lap: 0, lapStart: 0, lapTimes: [], best: null, finished: null
+  };
+}
+
+const _n = {};
+function collide(car, world) {
+  const fx = Math.cos(car.heading), fy = Math.sin(car.heading), r = CAR.circleR;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const off of CAR.circleOffsets) {
+      const cx = car.x + fx * off, cy = car.y + fy * off;
+      world.queryObstacles(cx - r, cy - r, cx + r, cy + r, o => {
+        if (cx < o.bb[0] - r || cx > o.bb[2] + r || cy < o.bb[1] - r || cy > o.bb[3] + r) return;
+        const d = polyDistance(cx, cy, o.pts, _n);
+        if (d >= r) return;
+        const pen = r - d;
+        car.x += _n.nx * pen; car.y += _n.ny * pen;
+        const vn = car.vx * _n.nx + car.vy * _n.ny;
+        if (vn < 0) {
+          car.vx -= (1 + PHYS.restitution) * vn * _n.nx; car.vy -= (1 + PHYS.restitution) * vn * _n.ny;
+          car.vx *= PHYS.wallFriction; car.vy *= PHYS.wallFriction;
+          if (-vn > 3) { car.hits++; car.lastHit = -vn; }
+        }
+      });
+    }
+  }
+}
+
+export function stepCar(car, input, dt, world) {
+  const P = PHYS;
+  car.onRoad = world.onRoad(car.x, car.y);
+  const maxv = car.onRoad ? P.maxSpeed : P.maxSpeedGrass;
+  let fx = Math.cos(car.heading), fy = Math.sin(car.heading);
+  let vf = car.vx * fx + car.vy * fy, vl = -car.vx * fy + car.vy * fx;
+
+  if (input.throttle > 0) {
+    if (vf < -0.5) vf += P.brake * dt;
+    else if (vf < maxv) vf += P.accel * input.throttle * (1 - Math.max(vf, 0) / maxv) * dt;
+  } else if (input.brake > 0) {
+    if (vf > 0.5) vf -= P.brake * input.brake * dt; else vf = Math.max(vf - P.reverseAccel * dt, -P.maxReverse);
+  } else {
+    vf -= vf * (car.onRoad ? P.coastRoad : P.coastGrass) * dt;
+  }
+  if (Math.abs(vf) > maxv) vf -= (vf - Math.sign(vf) * maxv) * Math.min(1, 2.5 * dt);
+  if (input.handbrake) vf -= vf * 0.5 * dt;
+
+  // Welt-Geschwindigkeit im alten Rahmen, dann drehen -> leichtes Driften
+  car.vx = fx * vf - fy * vl; car.vy = fy * vf + fx * vl;
+  car.steer += (input.steer - car.steer) * Math.min(1, dt * 9);
+  const sf = Math.max(-1, Math.min(1, vf / 6));
+  car.heading += car.steer * P.maxTurn * sf * (1 - 0.45 * Math.min(Math.abs(vf) / P.maxSpeed, 1)) * dt;
+  fx = Math.cos(car.heading); fy = Math.sin(car.heading);
+  vf = car.vx * fx + car.vy * fy; vl = -car.vx * fy + car.vy * fx;
+  car.slip = Math.abs(vl);
+  vl *= Math.exp(-(input.handbrake ? P.gripHandbrake : P.grip) * dt);
+  car.vx = fx * vf - fy * vl; car.vy = fy * vf + fx * vl;
+
+  car.x += car.vx * dt; car.y += car.vy * dt;
+  collide(car, world);
+  car.speed = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading);
+}
+
+export class Race {
+  constructor(world, course) {
+    this.world = world; this.course = course; this.cars = new Map(); this.inputs = new Map();
+    this.time = 0; this.phase = 'countdown'; this.countdown = course.countdown; this.laps = course.laps; this.finishCount = 0;
+  }
+  addCar(id) {
+    const car = createCar(id, this.course.spawn(this.cars.size)); this.cars.set(id, car); return car;
+  }
+  removeCar(id) { this.cars.delete(id); this.inputs.delete(id); }
+  setInput(id, input) { this.inputs.set(id, input); }
+  respawn(id) {
+    const car = this.cars.get(id); if (!car) return;
+    const g = this.course.gates[(car.next - 1 + this.course.gates.length) % this.course.gates.length];
+    Object.assign(car, { x: g.x, y: g.y, heading: Math.atan2(g.ty, g.tx), vx: 0, vy: 0, speed: 0, steer: 0 });
+  }
+  step(dt) {
+    if (this.phase === 'countdown') {
+      this.countdown -= dt;
+      if (this.countdown <= 0) { this.phase = 'running'; this.time = 0; for (const c of this.cars.values()) c.lapStart = 0; }
+    }
+    const running = this.phase === 'running';
+    if (running) this.time += dt;
+    for (const car of this.cars.values()) {
+      const px = car.x, py = car.y;
+      stepCar(car, running ? (this.inputs.get(car.id) || NO_INPUT) : NO_INPUT, dt, this.world);
+      if (running && !car.finished) this._progress(car, px, py);
+    }
+  }
+  _progress(car, px, py) {
+    const gates = this.course.gates, g = gates[car.next];
+    if (!segIntersect(px, py, car.x, car.y, g.a[0], g.a[1], g.b[0], g.b[1])) return;
+    if ((car.x - px) * g.tx + (car.y - py) * g.ty <= 0) return;      // nur in Fahrtrichtung
+    if (car.next === 0) {
+      const lt = this.time - car.lapStart; car.lapTimes.push(lt); car.lapStart = this.time;
+      if (car.best === null || lt < car.best) car.best = lt;
+      car.lap++; car.next = 1;
+      if (car.lap >= this.laps) car.finished = { place: ++this.finishCount, time: this.time };
+    } else car.next = (car.next + 1) % gates.length;
+  }
+  // Snapshot für spätere Netzwerk-Übertragung (nur Primitive)
+  snapshot() {
+    return { t: this.time, phase: this.phase, cars: [...this.cars.values()].map(c => ({ id: c.id, x: c.x, y: c.y, h: c.heading, vx: c.vx, vy: c.vy, lap: c.lap, next: c.next })) };
+  }
+}
