@@ -19,9 +19,14 @@ export function summarize(map, expected = ['Falkenstraße', 'Rabenstraße', 'Kni
 }
 
 async function main() {
-  const url = process.env.OVERPASS_URL || OVERPASS_URL;
-  console.log('Frage Overpass ab:', url);
-  const osm = await fetchOverpass(url, buildQuery());
+  // Hauptserver zuerst; bei Fehlern gleichwertige Overpass-Spiegelserver (gleiche OSM-Daten)
+  const urls = process.env.OVERPASS_URL ? [process.env.OVERPASS_URL] : [OVERPASS_URL, 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  let osm, lastErr;
+  for (const url of urls) {
+    console.log('Frage Overpass ab:', url);
+    try { osm = await fetchOverpass(url, buildQuery(), 3); break; } catch (e) { lastErr = e; console.error('  Fehlgeschlagen:', e.message); }
+  }
+  if (!osm) throw lastErr;
   console.log('Elemente erhalten:', (osm.elements || []).length);
   const map = convert(osm);
   const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'map_data.json');

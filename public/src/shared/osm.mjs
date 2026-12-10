@@ -87,21 +87,25 @@ export function convert(osm) {
 export async function fetchOverpass(url, query, attempts = 4) {
   let lastErr;
   for (let i = 1; i <= attempts; i++) {
+    let retry = true;
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(typeof window === 'undefined' ? { 'User-Agent': 'ustinov-race-prototype/0.1 (school project)' } : {}) },
         body: 'data=' + encodeURIComponent(query),
-        signal: AbortSignal.timeout(25000)
+        signal: AbortSignal.timeout(45000)
       });
       if (res.ok) return await res.json();
-      lastErr = new Error(`HTTP ${res.status} ${res.statusText}`);
-      if (![429, 502, 503, 504].includes(res.status)) break;   // nur bei Überlast wiederholen
-    } catch (e) { lastErr = e; }
-    const wait = 3000 * i;
-    console.warn(`Versuch ${i}/${attempts} fehlgeschlagen (${lastErr.message}) – neuer Versuch in ${wait / 1000}s …`);
+      const body = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200);
+      lastErr = new Error(`HTTP ${res.status} ${res.statusText} ${body}`.trim());
+      if (![429, 502, 503, 504].includes(res.status)) retry = false;   // nur bei Überlast wiederholen
+    } catch (e) {
+      lastErr = new Error(`${e.message}${e.cause ? ' [' + (e.cause.code || e.cause.message) + ']' : ''}`);
+    }
+    if (!retry || i === attempts) break;
+    const wait = 5000 * i;
+    console.warn(`  Versuch ${i}/${attempts} fehlgeschlagen (${lastErr.message}) – neuer Versuch in ${wait / 1000}s …`);
     await new Promise(r => setTimeout(r, wait));
   }
   throw lastErr;
 }
-

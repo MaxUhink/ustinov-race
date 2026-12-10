@@ -25,10 +25,10 @@ jobs:
           node-version: 20
       - name: Echte Karte von OpenStreetMap holen
         # Bei Überlastung von Overpass: weiterlaufen, dann bleibt die vorhandene Karte erhalten
-        run: node scripts/fetch-map.mjs
+        run: node scripts/fetch-map.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
         continue-on-error: true
       - name: Rundkurs prüfen (Ausgabe im Protokoll ansehen)
-        run: node scripts/check-course.mjs 1
+        run: node scripts/check-course.mjs 1 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
         continue-on-error: true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
