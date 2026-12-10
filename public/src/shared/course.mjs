@@ -64,13 +64,13 @@ export function buildCourse(world, cfg = COURSE) {
     if (!nodesOfStreet(streetNorm[i]).size) throw new Error(`Straße "${cfg.streets[i]}" nicht in den Kartendaten. Vorhandene Namen: ${availableNames().join(', ')}`);
   }
 
-  // Schulmittelpunkt
-  const schoolPts = world.buildings.filter(b => b.school).flatMap(b => b.pts);
-  const areaPts = world.schools.flatMap(b => b.pts);
-  const sp = schoolPts.length ? schoolPts : areaPts;
-  let sc;
-  if (sp.length) sc = [sp.reduce((s, p) => s + p[0], 0) / sp.length, sp.reduce((s, p) => s + p[1], 0) / sp.length];
-  else { sc = [0, 0]; warnings.push('Kein Schulgebäude in den Daten gefunden – Start wird nahe dem Kartenzentrum gesetzt.'); }
+  // Schulmittelpunkt (Hauptschule; sonst alle Schulgebäude/-flächen)
+  let sc = world.mainSchoolCenter;
+  if (!sc) {
+    const sp = [...world.buildings.filter(b => b.school), ...world.schools].flatMap(b => b.pts);
+    if (sp.length) sc = [sp.reduce((s, p) => s + p[0], 0) / sp.length, sp.reduce((s, p) => s + p[1], 0) / sp.length];
+    else { sc = [0, 0]; warnings.push('Kein Schulgebäude in den Daten gefunden – Start wird nahe dem Kartenzentrum gesetzt.'); }
+  } else if (!COURSE.mainSchoolName.test(world.mainSchool?.name || '')) warnings.push('Peter-Ustinov-Gesamtschule nicht namentlich gefunden.');
   info.schoolCenter = sc;
 
   // Startknoten: Knoten der Startstraße, der dem Schulgelände am nächsten liegt
@@ -81,24 +81,25 @@ export function buildCourse(world, cfg = COURSE) {
 
   // Legs: Start -> jede weitere Straße (anfahren + komplett entlang fahren) -> zurück zum Start (anderer Weg bevorzugt)
   const used = new Map();
-  const cost = e => e.len * (1 + 5 * (used.get(e.i) || 0));
+  const cost = e => e.len * (1 + 10 * (used.get(e.i) || 0));
+  const wideOk = e => e.hw * 2 >= cfg.routeMinWidth;      // keine Fußwege/schmalen Zufahrten im Rundkurs
   const legs = [];
   const mark = path => { for (const s of path) { used.set(s.edge.i, (used.get(s.edge.i) || 0) + 1); legs.push(s); } };
   let cur = startNode;
   for (let k = 1; k < streetNorm.length; k++) {
     const set = nodesOfStreet(streetNorm[k]);
-    const r1 = dijkstra(g, cur, null, cost);
+    const r1 = dijkstra(g, cur, wideOk, cost);
     let entry = null, ed = Infinity;
     for (const id of set) { const d = r1.dist.get(id); if (d !== undefined && d < ed) { ed = d; entry = id; } }
     if (entry === null) throw new Error(`"${cfg.streets[k]}" ist vom bisherigen Kurs aus nicht erreichbar.`);
     mark(pathTo(r1.prev, cur, entry));
-    const r2 = dijkstra(g, entry, e => e.norm === streetNorm[k], e => e.len);
+    const r2 = dijkstra(g, entry, e => e.norm === streetNorm[k] && wideOk(e), e => e.len);
     let exit = entry, xd = 0;
     for (const [id, d] of r2.dist) if (d > xd) { xd = d; exit = id; }
     if (exit !== entry) mark(pathTo(r2.prev, entry, exit));
     cur = exit;
   }
-  const r3 = dijkstra(g, cur, null, cost);
+  const r3 = dijkstra(g, cur, wideOk, cost);
   if (cur !== startNode) {
     const back = pathTo(r3.prev, cur, startNode);
     if (!back) throw new Error('Rückweg zum Start nicht gefunden – Straßennetz nicht zusammenhängend?');
@@ -136,9 +137,21 @@ export function buildCourse(world, cfg = COURSE) {
   // Checkpoints / Start-Ziel
   const n = Math.max(6, Math.round(acc / cfg.gateSpacing));
   const gates = [];
+  let prevS = 0;
   for (let k = 0; k < n; k++) {
-    const p = route.pointAt(k * acc / n), half = p.hw + cfg.gateExtra, nx = -p.ty, ny = p.tx;
-    gates.push({ i: k, s: k * acc / n, x: p.x, y: p.y, tx: p.tx, ty: p.ty, hw: p.hw, a: [p.x - nx * half, p.y - ny * half], b: [p.x + nx * half, p.y + ny * half] });
+    let sNom = k * acc / n;
+    if (k > 0) {       // Checkpoint in die Mitte eines langen, geraden Abschnitts nahe der Sollposition legen (nicht in Knicke);
+      let best = null, bl = 0;                       // dabei immer hinter dem vorigen Checkpoint bleiben (strikt aufsteigend)
+      for (let ds = -cfg.gateSpacing * 0.4; ds <= cfg.gateSpacing * 0.4; ds += 5) {
+        const sc2 = sNom + ds; if (sc2 < prevS + 45 || sc2 > acc - 45) continue;
+        const [i] = route.locate(sc2), sg = segs[i], mid = sg.s0 + sg.len / 2;
+        if (sg.len > bl && mid >= prevS + 45 && mid <= acc - 45) { bl = sg.len; best = mid; }
+      }
+      sNom = (best !== null && bl >= 15) ? best : Math.max(sNom, prevS + 45);
+    }
+    prevS = sNom;
+    const p = route.pointAt(sNom), half = p.hw + cfg.gateExtra + 1, nx = -p.ty, ny = p.tx;
+    gates.push({ i: k, s: sNom, x: p.x, y: p.y, tx: p.tx, ty: p.ty, hw: p.hw, a: [p.x - nx * half, p.y - ny * half], b: [p.x + nx * half, p.y + ny * half] });
   }
 
   // Richtungspfeile an Kreuzungen (Grad >= 3)

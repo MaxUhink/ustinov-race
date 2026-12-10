@@ -1,6 +1,7 @@
 // Baut aus map_data.json die Spielwelt: Straßen-Index, Hindernisse (Kollisions-Polygone), Straßennamen-Labels.
 import { ROAD_WIDTH, DEFAULT_ROAD_WIDTH, NON_DRIVABLE } from './config.mjs';
-import { Grid, bbox, distPointSeg } from './geometry.mjs';
+import { Grid, bbox, distPointSeg, pointInPoly } from './geometry.mjs';
+import { COURSE } from './config.mjs';
 
 export function roadHalfWidth(kind) { return (ROAD_WIDTH[kind] ?? DEFAULT_ROAD_WIDTH) / 2; }
 
@@ -34,6 +35,16 @@ export function buildWorld(map) {
     else if (w.type === 'pitch') world.pitches.push(w);
   }
   world.bounds = { minx, miny, maxx, maxy };
+
+  // Hauptschule (Peter-Ustinov-Gesamtschule): Schulgelände-Fläche mit passendem Namen; dessen Gebäude = "main"
+  const cen = pts => [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+  const named = [...world.schools, ...world.buildings.filter(b => b.school)].find(w => COURSE.mainSchoolName.test(w.name || ''));
+  world.mainSchool = named || null;
+  for (const b of world.buildings) {
+    b.main = !!b.school && (!named ? true : (named.type === 'school' ? pointInPoly(...cen(b.pts), named.pts) : b === named));
+  }
+  const mainB = world.buildings.filter(b => b.main);
+  world.mainSchoolCenter = named ? cen(named.pts) : (mainB.length ? cen(mainB.flatMap(b => b.pts)) : null);
 
   function onRoad(x, y) {
     let hit = false;

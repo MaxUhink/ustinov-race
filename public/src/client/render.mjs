@@ -25,8 +25,8 @@ export function createRenderer(canvas, world, course) {
   }
   const roadGroups = [...groups.values()].sort((a, b) => a.width - b.width);
 
-  const buildingsPath = new Path2D(), schoolPath = new Path2D();
-  for (const b of world.buildings) (b.school ? schoolPath : buildingsPath).addPath(poly(b.pts));
+  const buildingsPath = new Path2D(), schoolPath = new Path2D(), school2Path = new Path2D();
+  for (const b of world.buildings) (b.main ? schoolPath : b.school ? school2Path : buildingsPath).addPath(poly(b.pts));
   const areaPaths = world.schools.map(s => poly(s.pts));
   const pitchPaths = world.pitches.map(s => poly(s.pts));
   const routePath = new Path2D();
@@ -128,13 +128,16 @@ export function createRenderer(canvas, world, course) {
     } else car._skid = null;
 
     // Gebäude (mit Schatten)
-    ctx.save(); ctx.translate(.9, .9); ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fill(buildingsPath); ctx.fill(schoolPath); ctx.restore();
+    ctx.save(); ctx.translate(.9, .9); ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fill(buildingsPath); ctx.fill(schoolPath); ctx.fill(school2Path); ctx.restore();
     ctx.fillStyle = COL.building; ctx.strokeStyle = COL.buildingEdge; ctx.lineWidth = .3; ctx.fill(buildingsPath); ctx.stroke(buildingsPath);
+    ctx.fillStyle = '#f5cfa6'; ctx.strokeStyle = '#b07a45'; ctx.lineWidth = .35; ctx.fill(school2Path); ctx.stroke(school2Path);
     ctx.fillStyle = COL.schoolB; ctx.strokeStyle = COL.schoolBEdge; ctx.lineWidth = .45; ctx.fill(schoolPath); ctx.stroke(schoolPath);
-    for (const b of world.buildings) if (b.school && b.name) {
-      const c = centroid(b.pts); if (c[0] < vx0 - 40 || c[0] > vx1 + 40 || c[1] < vy0 - 40 || c[1] > vy1 + 40) continue;
-      ctx.font = 'bold 2.4px system-ui, Arial'; ctx.textAlign = 'center'; ctx.lineWidth = .5; ctx.strokeStyle = 'rgba(80,30,0,.9)'; ctx.fillStyle = '#fff';
-      ctx.strokeText(b.name, c[0], c[1]); ctx.fillText(b.name, c[0], c[1]);
+    if (world.mainSchool && world.mainSchoolCenter) {
+      const c = world.mainSchoolCenter;
+      if (c[0] > vx0 - 60 && c[0] < vx1 + 60 && c[1] > vy0 - 60 && c[1] < vy1 + 60) {
+        ctx.font = 'bold 3px system-ui, Arial'; ctx.textAlign = 'center'; ctx.lineWidth = .6; ctx.strokeStyle = 'rgba(80,30,0,.9)'; ctx.fillStyle = '#fff';
+        const t = world.mainSchool.name || 'Schule'; ctx.strokeText(t, c[0], c[1]); ctx.fillText(t, c[0], c[1]);
+      }
     }
 
     // Absperrbaken (rot-weiß)

@@ -27,6 +27,8 @@ export const COURSE = {
   gateExtra: 4,           // Checkpoint-Breite = Fahrbahn + 2*gateExtra
   deadEndMax: 60,         // Absperrung spätestens nach so vielen Metern abseits des Kurses
   barrierMinOffset: 8,    // Absperrung mind. so weit von der Kreuzung entfernt
+  routeMinWidth: 5,       // Rundkurs nur auf Straßen mit mind. so viel Breite (m); Fuß-/Radwege/Zufahrten bleiben Nebenstraßen
+  mainSchoolName: /ustinov/i,
   laps: 3,
   countdown: 3
 };
