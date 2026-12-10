@@ -37,3 +37,9 @@
 #podium .rest { width: min(760px, 100%); margin-top: 14px; opacity: 0; transition: opacity 1s; flex: none; } #podium .rest.show { opacity: 1; }
 .confetti { position: fixed; top: -20px; width: 10px; height: 16px; z-index: 31; pointer-events: none; animation: fall linear forwards; }
 @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+
+.kinds { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.kb { flex: 1 1 110px; padding: 8px 6px; border-radius: 12px; border: 3px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; font: 700 15px system-ui, Arial; cursor: pointer; touch-action: manipulation; }
+.kb .ic { display: block; font-size: 30px; line-height: 1.2; } .kb.sel { border-color: #ffd54f; background: rgba(255,213,79,.2); }
+.chk { display: flex; gap: 10px; align-items: center; margin-top: 14px; color: #cfe3f7; font-size: 14px; } .chk input { width: 22px; height: 22px; flex: none; }
+.step .kind { width: 1.5em; height: 1.5em; border-radius: 50%; margin: 6px auto; font-size: clamp(28px, 6vw, 48px); display: flex; align-items: center; justify-content: center; border: 3px solid rgba(255,255,255,.8); box-shadow: 0 4px 10px rgba(0,0,0,.5); }

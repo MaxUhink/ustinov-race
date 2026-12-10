@@ -28,7 +28,7 @@ export class NetSession {
     this.race = { world, course, cars: new Map(), phase: 'countdown', countdown, time: 0, laps };
     this.rank = null; this.total = players.length; this.info = new Map();
     for (const p of players) {
-      const car = createCar(p.id, course.spawn(p.slot)); car.name = p.name; car.color = p.color; this.race.cars.set(p.id, car); this.info.set(p.id, p);
+      const car = createCar(p.id, course.spawn(p.slot)); car.name = p.name; car.color = p.color; car.kind = p.kind; this.race.cars.set(p.id, car); this.info.set(p.id, p);
     }
     this.me = this.race.cars.get(localId); this.mark = performance.now(); this.base = { countdown, time: 0 };
     this.me.tx = this.me.x; this.me.ty = this.me.y;
@@ -62,7 +62,7 @@ export class NetSession {
     for (const a of m.cars || []) {
       if (a[0] === this.localId) continue;
       let c = r.cars.get(a[0]);
-      if (!c) { const p = this.info.get(a[0]) || { name: '?', color: '#999' }; c = createCar(a[0], { x: a[1], y: a[2], heading: a[3] }); c.name = p.name; c.color = p.color; r.cars.set(a[0], c); }
+      if (!c) { const p = this.info.get(a[0]) || { name: '?', color: '#999' }; c = createCar(a[0], { x: a[1], y: a[2], heading: a[3] }); c.name = p.name; c.color = p.color; c.kind = p.kind; r.cars.set(a[0], c); }
       c.tx = a[1]; c.ty = a[2]; c.th = a[3]; c.vx = a[4]; c.vy = a[5]; c.flags = a[6] | 0; c.tAt = performance.now();
       if (Math.hypot(c.tx - c.x, c.ty - c.y) > 25) { c.x = c.tx; c.y = c.ty; c.heading = c.th; }
     }

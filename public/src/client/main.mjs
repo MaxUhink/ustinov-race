@@ -9,6 +9,7 @@ import { loadMap } from './mapsource.mjs';
 import { createNet } from './net.mjs';
 import { showPodium, fmtTime as fmt } from './podium.mjs';
 import { createAudio } from './audio.mjs';
+import { KINDS } from './vehicles.mjs';
 import { ITEMS, placeBoxes } from '../shared/items.mjs';
 const audio = createAudio();
 
@@ -108,7 +109,7 @@ function tickGame(dt) {
 function startSolo() {
   const course = courseById('lang');
   for (const w of course.warnings) console.warn('Kurs-Warnung:', w);
-  setupGame(course);
+  setupGame(course); document.body.classList.add('ingame');
   state.session = new LocalSession(state.world, course); Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });
   window.__game = { world: state.world, course, session: state.session };
   startLoop();
@@ -117,6 +118,8 @@ function startSolo() {
 // ---------------- Mehrspieler ----------------
 function startOnline() {
   const lobby = $('lobby'); lobby.classList.remove('hidden');
+  let myKind = localStorage.getItem('ur-kind') || 'auto'; if (!KINDS[myKind]) myKind = 'auto';
+  let swapOn = localStorage.getItem('ur-swap') === '1'; document.body.classList.toggle('swap', swapOn);
   let courses = [], colors = FALLBACK_COLORS, myColor = localStorage.getItem('ur-color') || FALLBACK_COLORS[Math.floor(Math.random() * 6)], joined = false, lobbyMsg = null, raceNo = 0;
   $('nameIn').value = localStorage.getItem('ur-name') || '';
   const token = sessionStorage.getItem('ur-token') || (Math.random().toString(36).slice(2) + Date.now().toString(36));
@@ -128,16 +131,23 @@ function startOnline() {
       for (const c of colors) { const d = document.createElement('div'); d.className = 'sw' + (c === myColor ? ' sel' : ''); d.style.background = c; d.onclick = () => { myColor = c; localStorage.setItem('ur-color', c); drawSwatches(); if (joined) net.send({ t: 'profile', color: c }); }; box.appendChild(d); }
     }
   };
+  const drawKinds = () => {
+    for (const id of ['kinds', 'kinds2']) {
+      const box = $(id); box.innerHTML = '';
+      for (const [k, v] of Object.entries(KINDS)) { const b = document.createElement('button'); b.className = 'kb' + (k === myKind ? ' sel' : ''); b.innerHTML = `<span class="ic">${v.icon}</span>${v.name}`; b.onclick = () => { myKind = k; localStorage.setItem('ur-kind', k); drawKinds(); if (joined) net.send({ t: 'profile', kind: k }); }; box.appendChild(b); }
+    }
+  };
+  for (const id of ['swap', 'swap2']) { $(id).checked = swapOn; $(id).onchange = e => { swapOn = e.target.checked; localStorage.setItem('ur-swap', swapOn ? '1' : '0'); $('swap').checked = $('swap2').checked = swapOn; document.body.classList.toggle('swap', swapOn); }; }
   const drawLobby = () => {
     if (!lobbyMsg) return;
     $('cnt').textContent = lobbyMsg.players.length;
-    $('plist').innerHTML = lobbyMsg.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${p.name.replace(/[<>&]/g, '')}</li>`).join('');
+    $('plist').innerHTML = lobbyMsg.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${KINDS[p.kind]?.icon || ''} ${p.name.replace(/[<>&]/g, '')}</li>`).join('');
     const busy = lobbyMsg.phase !== 'lobby';
     $('waitTitle').textContent = busy ? 'Ein Rennen läuft gerade' : 'Warte auf den Start';
     $('waitInfo').textContent = busy ? 'Du fährst beim nächsten Rennen mit.' : `Strecke: ${courses.find(c => c.id === lobbyMsg.settings.course)?.label || lobbyMsg.settings.course} · ${lobbyMsg.settings.laps} Runden – die Lehrkraft startet, sobald alle da sind.`;
   };
   const showLobby = () => { lobby.classList.remove('hidden'); $('joinBox').classList.toggle('hidden', joined); $('waitBox').classList.toggle('hidden', !joined); };
-  drawSwatches();
+  drawSwatches(); drawKinds();
 
   const net = createNet(m => {
     switch (m.t) {
@@ -162,7 +172,7 @@ function startOnline() {
       $('joinErr').innerHTML = 'Der Spielserver ist nicht erreichbar (evtl. startet er gerade – kurz warten und Seite neu laden). <a href="?solo" style="color:#ffd54f">Alleine fahren</a>';
     }
   });
-  const sendJoin = () => net.send({ t: 'join', name: $('nameIn').value.trim() || 'Fahrer', color: myColor, token });
+  const sendJoin = () => net.send({ t: 'join', name: $('nameIn').value.trim() || 'Fahrer', color: myColor, kind: myKind, token });
   $('joinBtn').onclick = () => { const n = $('nameIn').value.trim(); if (!n) { $('joinErr').textContent = 'Bitte einen Namen eingeben.'; return; } localStorage.setItem('ur-name', n); $('joinErr').textContent = ''; sendJoin(); };
   $('nameIn').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
   $('nameIn2').onchange = () => { const n = $('nameIn2').value.trim(); if (n) { localStorage.setItem('ur-name', n); net.send({ t: 'profile', name: n }); } };

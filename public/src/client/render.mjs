@@ -1,6 +1,7 @@
 // Canvas-Rendering. Alle Zeichnungen in Weltmeter-Koordinaten (Kamera = Transform).
 import { CAR, ROAD_STYLE, ROAD_WIDTH, DEFAULT_ROAD_WIDTH } from '../shared/config.mjs';
 import { ITEMS } from '../shared/items.mjs';
+import { drawVehicle } from './vehicles.mjs';
 
 const COL = {
   grass: '#8fbf7a', school: '#cfe3a6', schoolEdge: '#7fa04f', pitch: '#6fae5e', pitchLine: 'rgba(255,255,255,.85)',
@@ -45,6 +46,8 @@ export function createRenderer(canvas, world, course) {
     ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.heading + (c.spin || 0));
     const L = CAR.length, W = CAR.width;
     if (c.boostT > 0 || (c.flags & 2)) { const f = 1.6 + Math.random() * 1.2; ctx.fillStyle = 'rgba(255,170,30,.9)'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * .3); ctx.lineTo(-L / 2 - f, 0); ctx.lineTo(-L / 2, W * .3); ctx.fill(); ctx.fillStyle = 'rgba(255,240,150,.95)'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * .15); ctx.lineTo(-L / 2 - f * .55, 0); ctx.lineTo(-L / 2, W * .15); ctx.fill(); }
+    if (c.kind && c.kind !== 'auto') drawVehicle(ctx, c.kind, color, c);
+    else {
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-L / 2 + .25, -W / 2 + .3, L, W);
     ctx.fillStyle = '#151515';
     for (const [x, y] of [[-L * .3, -W / 2 - .1], [L * .2, -W / 2 - .1], [-L * .3, W / 2 - .3], [L * .2, W / 2 - .3]]) ctx.fillRect(x - .5, y, 1.1, .4);
@@ -53,6 +56,7 @@ export function createRenderer(canvas, world, course) {
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-L * .22, -W * .38, L * .38, W * .76);
     ctx.fillStyle = 'rgba(195,228,255,.95)'; ctx.fillRect(L * .16, -W * .36, L * .1, W * .72);
     ctx.fillStyle = '#fff3a0'; ctx.fillRect(L / 2 - .3, -W / 2 + .15, .25, .4); ctx.fillRect(L / 2 - .3, W / 2 - .55, .25, .4);
+    }
     ctx.restore();
     if (label) {
       ctx.save(); ctx.translate(c.x, c.y - 3.2); ctx.font = 'bold 1.6px system-ui, Arial'; ctx.textAlign = 'center';

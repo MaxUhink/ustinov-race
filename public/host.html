@@ -31,6 +31,7 @@
 <script type="module">
 import { showPodium, fmtTime } from './src/client/podium.mjs';
 import { createNet } from './src/client/net.mjs';
+import { KINDS } from './src/client/vehicles.mjs';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let net, authed = false, lobby = null, pod = null, settingsLocked = false;
@@ -54,7 +55,7 @@ $('loginBtn').onclick = login; $('pw').onkeydown = e => { if (e.key === 'Enter')
 function draw() {
   const m = lobby, inLobby = m.phase === 'lobby';
   $('cnt').textContent = m.players.length;
-  $('plist').innerHTML = m.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</span><button class="btn small red" data-k="${p.id}" title="Entfernen">✕</button></li>`).join('');
+  $('plist').innerHTML = m.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${KINDS[p.kind]?.icon || ''} ${esc(p.name)}</span><button class="btn small red" data-k="${p.id}" title="Entfernen">✕</button></li>`).join('');
   $('plist').querySelectorAll('button').forEach(b => b.onclick = () => net.send({ t: 'kick', id: +b.dataset.k }));
   $('setup').classList.toggle('hidden', !inLobby); $('live').classList.toggle('hidden', inLobby);
   if (inLobby && document.activeElement !== $('laps')) { $('course').value = m.settings.course; $('laps').value = m.settings.laps; }
@@ -68,7 +69,7 @@ $('endBtn').onclick = () => { if (confirm('Rennen jetzt beenden? Wer noch nicht 
 function drawLive(m) {
   $('liveTitle').textContent = m.ph === 'countdown' ? 'Countdown …' : `Rennen läuft – ${fmtTime(m.time)}`;
   $('liveBoard').innerHTML = '<table class="board"><tr><th>#</th><th>Fahrer</th><th>Runde</th><th>Ziel</th></tr>' + (m.board || []).map((b, i) =>
-    `<tr style="${b.on ? '' : 'opacity:.45'}"><td>${i + 1}</td><td><span class="dot" style="display:inline-block;background:${b.color};vertical-align:middle"></span> ${esc(b.name)}</td><td>${b.fin ? '–' : (b.lap + 1)}</td><td>${b.fin ? '🏁 ' + fmtTime(b.fin.time) : ''}</td></tr>`).join('') + '</table>';
+    `<tr style="${b.on ? '' : 'opacity:.45'}"><td>${i + 1}</td><td><span class="dot" style="display:inline-block;background:${b.color};vertical-align:middle"></span> ${KINDS[b.kind]?.icon || ''} ${esc(b.name)}</td><td>${b.fin ? '–' : (b.lap + 1)}</td><td>${b.fin ? '🏁 ' + fmtTime(b.fin.time) : ''}</td></tr>`).join('') + '</table>';
 }
 </script>
 </body>

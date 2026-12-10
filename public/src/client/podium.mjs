@@ -1,12 +1,13 @@
 // Siegerehrung: erst Platz 3, dann 2, dann 1 (nur die vorhandenen), danach die komplette Ergebnisliste.
+import { KINDS } from './vehicles.mjs';
 export const fmtTime = s => s == null ? '–' : `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function showPodium(root, res, myId, extra = '', onReveal = () => {}) {
   const fin = res.list.filter(e => e.finished), top = fin.slice(0, 3);
   const byPlace = [null, top[0], top[1], top[2]];
-  const step = p => { const e = byPlace[p]; return `<div class="step p${p}${e ? '' : ' empty'}" data-p="${p}"><div class="who">${e ? `<div class="name">${esc(e.name)}</div><div class="car" style="background:${e.color}"></div><div class="time">${fmtTime(e.time)}</div>` : ''}</div><div class="block">${p}</div></div>`; };
-  const rows = res.list.map(e => `<tr class="${e.id === myId ? 'me' : ''}"><td>${e.finished ? e.place + '.' : '–'}</td><td><span class="dot" style="display:inline-block;background:${e.color};vertical-align:middle"></span> ${esc(e.name)}</td><td>${e.finished ? fmtTime(e.time) : 'nicht im Ziel'}</td><td>${fmtTime(e.best)}</td></tr>`).join('');
+  const step = p => { const e = byPlace[p]; return `<div class="step p${p}${e ? '' : ' empty'}" data-p="${p}"><div class="who">${e ? `<div class="name">${esc(e.name)}</div><div class="kind" style="background:${e.color}">${KINDS[e.kind]?.icon || '🚗'}</div><div class="time">${fmtTime(e.time)}</div>` : ''}</div><div class="block">${p}</div></div>`; };
+  const rows = res.list.map(e => `<tr class="${e.id === myId ? 'me' : ''}"><td>${e.finished ? e.place + '.' : '–'}</td><td><span class="dot" style="display:inline-block;background:${e.color};vertical-align:middle"></span> ${KINDS[e.kind]?.icon || ''} ${esc(e.name)}</td><td>${e.finished ? fmtTime(e.time) : 'nicht im Ziel'}</td><td>${fmtTime(e.best)}</td></tr>`).join('');
   root.innerHTML = `<h1>${fin.length ? '🏆 Siegerehrung' : 'Rennen beendet'}</h1>
     ${fin.length ? `<div class="stage">${step(2)}${step(1)}${step(3)}</div>` : ''}
     <div class="rest card" style="margin-top:14px"><table class="board"><tr><th>Platz</th><th>Fahrer</th><th>Zeit</th><th>Beste Runde</th></tr>${rows}</table>${extra}</div>`;
