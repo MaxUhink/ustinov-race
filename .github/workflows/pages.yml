@@ -23,7 +23,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Echte Karte von OpenStreetMap holen
+      - name: Echte Karte von OpenStreetMap holen (nur bei manuellem Start)
+        if: github.event_name == 'workflow_dispatch'
         # Bei Überlastung von Overpass: weiterlaufen, dann bleibt die vorhandene Karte erhalten
         run: node scripts/fetch-map.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
         continue-on-error: true
@@ -31,7 +32,7 @@ jobs:
         run: |
           if [ -n "$(git status --porcelain public/map_data.json)" ]; then
             git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
-            git add public/map_data.json && git commit -m "Karte aktualisiert (OSM-Daten)" && git push
+            git add public/map_data.json && git commit -m "Karte aktualisiert (OSM-Daten)" && git pull --rebase && git push
           fi
         continue-on-error: true
       - name: Rundkurs prüfen (Ausgabe im Protokoll ansehen)
