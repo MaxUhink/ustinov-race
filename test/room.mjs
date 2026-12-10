@@ -31,7 +31,7 @@ const { buildWorld } = await import('../public/src/shared/world.mjs'); const { b
 const world = buildWorld(JSON.parse(fs.readFileSync('public/map_data.json', 'utf8'))); const course = buildCourse(world, courseConfig('kurz'));
 ok(st.sig === `${course.gates.length}:${Math.round(course.route.length)}`, 'Strecken-Signatur Server = Client ' + st.sig);
 
-await new Promise(r => setTimeout(r, 5400));       // Countdown
+await new Promise(r => setTimeout(r, 3500));       // Countdown
 const L = course.route.length, T0 = Date.now();
 let sPos = pl.map((_, i) => -(6 + 6 * Math.floor(st.players.find(q => q.id === pl[i].w.id).slot / 2))); const speed = pl.map((_, i) => 14 + i * 0.5);   // m/s, verschieden schnell
 const stuck = 5;                                                           // Spieler 5 fährt nie los -> Zeitüberschreitung/Host-Ende

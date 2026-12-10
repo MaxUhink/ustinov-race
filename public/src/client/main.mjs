@@ -8,6 +8,8 @@ import { createMinimap } from './minimap.mjs';
 import { loadMap } from './mapsource.mjs';
 import { createNet } from './net.mjs';
 import { showPodium, fmtTime as fmt } from './podium.mjs';
+import { createAudio } from './audio.mjs';
+const audio = createAudio();
 
 const $ = id => document.getElementById(id);
 const fail = msg => { const e = $('err'); e.textContent = msg; e.classList.remove('hidden'); };
@@ -29,10 +31,21 @@ async function boot() {
   state.readInput = createInput(code => {
     if (code === 'KeyR') state.session?.respawn();
     if (code === 'F2') state.renderer?.toggleDebug();
+    if (code === 'KeyM') toggleSound();
   });
   if (solo) startSolo(); else startOnline();
 }
 
+function toggleSound() { const m = audio.toggle(); $('snd').textContent = m ? '🔇' : '🔊'; }
+$('snd').textContent = audio.muted ? '🔇' : '🔊'; $('snd').onclick = toggleSound;
+const snd = { cd: null, ph: null, lap: 0, fin: false };
+function sounds(race, car) {
+  if (race.phase === 'countdown') { const n = Math.ceil(race.countdown); if (n !== snd.cd && n >= 1 && n <= 3) audio.countdown(); snd.cd = n; }
+  if (race.phase === 'running' && snd.ph !== 'running') audio.go();
+  snd.ph = race.phase;
+  if (car.finished && !snd.fin) audio.finish(); else if (car.lap > snd.lap && !car.finished) audio.lap();
+  snd.fin = !!car.finished; snd.lap = car.lap;
+}
 function courseById(id) {
   if (!state.courseCache.has(id)) state.courseCache.set(id, buildCourse(state.world, courseConfig(id)));
   return state.courseCache.get(id);
@@ -53,7 +66,7 @@ function startLoop() {
 }
 function tickGame(dt) {
   const s = state.session, race = s.race, car = s.me, course = state.course;
-  s.update(dt, state.readInput());
+  s.update(dt, state.readInput()); sounds(race, car);
   state.renderer.render(s); state.drawMini(car);
   const lapNow = Math.min(car.lap + 1, race.laps);
   const t = race.phase === 'running' ? race.time - car.lapStart : 0;
@@ -70,7 +83,7 @@ function startSolo() {
   const course = courseById('lang');
   for (const w of course.warnings) console.warn('Kurs-Warnung:', w);
   setupGame(course);
-  state.session = new LocalSession(state.world, course);
+  state.session = new LocalSession(state.world, course); Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });
   window.__game = { world: state.world, course, session: state.session };
   startLoop();
 }
@@ -134,13 +147,13 @@ function startOnline() {
     if (m.sig !== `${course.gates.length}:${Math.round(course.route.length)}`) return fail('Die Kartendaten dieses Geräts passen nicht zum Server. Bitte Seite neu laden (Karte: ' + state.source + ').');
     setupGame(course); lobby.classList.add('hidden');
     state.session = new NetSession(state.world, course, state.myId, m.players, m.countdown, m.laps, o => net.send(o));
-    state.session.raceNo = m.no;
+    state.session.raceNo = m.no; Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });
     window.__game = { world: state.world, course, session: state.session };
     startLoop();
   }
   function onResults(m) {
     state.podium?.stop();
-    state.podium = showPodium($('podium'), m, state.myId, '<p class="muted" style="text-align:center">Die Lehrkraft startet die nächste Runde.</p>');
+    state.podium = showPodium($('podium'), m, state.myId, '<p class="muted" style="text-align:center">Die Lehrkraft startet die nächste Runde.</p>', () => audio.reveal());
   }
   function toLobby() {
     state.podium?.stop(); state.podium = null; state.session = null; $('hud').innerHTML = ''; $('center').textContent = '';

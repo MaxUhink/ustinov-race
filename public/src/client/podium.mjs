@@ -2,7 +2,7 @@
 export const fmtTime = s => s == null ? '–' : `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function showPodium(root, res, myId, extra = '') {
+export function showPodium(root, res, myId, extra = '', onReveal = () => {}) {
   const fin = res.list.filter(e => e.finished), top = fin.slice(0, 3);
   const byPlace = [null, top[0], top[1], top[2]];
   const step = p => { const e = byPlace[p]; return `<div class="step p${p}${e ? '' : ' empty'}" data-p="${p}"><div class="who">${e ? `<div class="name">${esc(e.name)}</div><div class="car" style="background:${e.color}"></div><div class="time">${fmtTime(e.time)}</div>` : ''}</div><div class="block">${p}</div></div>`; };
@@ -12,7 +12,7 @@ export function showPodium(root, res, myId, extra = '') {
     <div class="rest card" style="margin-top:14px"><table class="board"><tr><th>Platz</th><th>Fahrer</th><th>Zeit</th><th>Beste Runde</th></tr>${rows}</table>${extra}</div>`;
   root.classList.remove('hidden');
   const timers = []; let k = 0;
-  const reveal = p => { root.querySelector(`.step.p${p}`)?.classList.add('show'); if (p === 1) confetti(); };
+  const reveal = p => { root.querySelector(`.step.p${p}`)?.classList.add('show'); onReveal(p); if (p === 1) confetti(); };
   const order = [3, 2, 1].filter(p => byPlace[p]);
   order.forEach(p => timers.push(setTimeout(() => reveal(p), 900 + 3200 * k++)));
   timers.push(setTimeout(() => root.querySelector('.rest').classList.add('show'), 900 + 3200 * k));
