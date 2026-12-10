@@ -19,6 +19,12 @@ export function createAudio() {
     go() { tone(880, 0, 0.7, { vol: 0.22 }); },                                                  // LOS!
     lap() { tone(660, 0, 0.12, { type: 'triangle', vol: 0.25 }); tone(990, 0.12, 0.2, { type: 'triangle', vol: 0.25 }); },   // Runde geschafft
     finish() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.14, 0.22, { type: 'triangle', vol: 0.25 })); tone(1047, 0.6, 0.9, { type: 'triangle', vol: 0.25 }); tone(784, 0.6, 0.9, { type: 'sine', vol: 0.15 }); },
+    pick() { tone(784, 0, 0.08, { type: 'triangle', vol: 0.25 }); tone(1175, 0.08, 0.14, { type: 'triangle', vol: 0.25 }); },
+    boost() { tone(220, 0, 0.5, { type: 'sawtooth', vol: 0.18, to: 880 }); },
+    rocket() { tone(900, 0, 0.45, { type: 'sawtooth', vol: 0.16, to: 150 }); },
+    hit() { tone(160, 0, 0.35, { type: 'square', vol: 0.25, to: 50 }); },
+    slip() { tone(700, 0, 0.35, { type: 'sine', vol: 0.25, to: 200 }); },
+    dark() { tone(110, 0, 0.5, { type: 'sine', vol: 0.3, to: 70 }); },
     reveal() { tone(392, 0, 0.18, { type: 'triangle', vol: 0.25 }); tone(523, 0.1, 0.35, { type: 'triangle', vol: 0.25 }); }       // Siegerehrung: Platz erscheint
   };
 }

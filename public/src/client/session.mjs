@@ -20,6 +20,7 @@ export class LocalSession {
 // Mehrspieler-Sitzung. Das eigene Auto wird lokal simuliert (direkte Steuerung, keine Verzögerung), die Position geht ~20x/s an den
 // Server. Der Server zählt Checkpoints/Runden/Platzierung und liefert die Positionen der anderen (werden hier weich nachgeführt).
 import { stepCar, createCar, NO_INPUT } from '../shared/sim.mjs';
+import { placeBoxes } from '../shared/items.mjs';
 
 export class NetSession {
   constructor(world, course, localId, players, countdown, laps, send) {
@@ -31,6 +32,7 @@ export class NetSession {
     }
     this.me = this.race.cars.get(localId); this.mark = performance.now(); this.base = { countdown, time: 0 };
     this.me.tx = this.me.x; this.me.ty = this.me.y;
+    this.boxes = placeBoxes(course, world); this.taken = new Set(); this.bananas = []; this.rockets = []; this.item = null; this.useLock = 0; this.onFx = null;
   }
   update(frameDt, input) {
     const r = this.race, now = performance.now(), el = (now - this.mark) / 1000;
@@ -44,6 +46,7 @@ export class NetSession {
       c.x += (c.tx + c.vx * age - c.x) * k; c.y += (c.ty + c.vy * age - c.y) * k;
       let d = c.th - c.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); c.heading += d * k;
       c.speed = Math.hypot(c.vx, c.vy);
+      c.spin = (c.flags & 1) ? (c.spin || 0) + 14 * frameDt : 0;
     }
     this.sendAcc += frameDt;
     if (this.sendAcc >= 0.05) {
@@ -60,13 +63,28 @@ export class NetSession {
       if (a[0] === this.localId) continue;
       let c = r.cars.get(a[0]);
       if (!c) { const p = this.info.get(a[0]) || { name: '?', color: '#999' }; c = createCar(a[0], { x: a[1], y: a[2], heading: a[3] }); c.name = p.name; c.color = p.color; r.cars.set(a[0], c); }
-      c.tx = a[1]; c.ty = a[2]; c.th = a[3]; c.vx = a[4]; c.vy = a[5]; c.tAt = performance.now();
+      c.tx = a[1]; c.ty = a[2]; c.th = a[3]; c.vx = a[4]; c.vy = a[5]; c.flags = a[6] | 0; c.tAt = performance.now();
       if (Math.hypot(c.tx - c.x, c.ty - c.y) > 25) { c.x = c.tx; c.y = c.ty; c.heading = c.th; }
     }
+    this.taken = new Set(m.bx || []); this.bananas = m.bn || []; this.rockets = m.rk || [];
     if (m.me) {
-      const me = this.me; this.rank = m.me.rank;
+      const me = this.me; this.rank = m.me.rank; this.item = m.me.item || null;
       me.lap = m.me.lap; me.next = m.me.next; me.finished = m.me.fin; me.best = m.me.best; me.lapTimes = m.me.laps; me.lapStart = m.me.lapStart;
     }
+  }
+  useItem() {
+    if (!this.item || performance.now() < this.useLock || this.race.phase !== 'running') return;
+    this.useLock = performance.now() + 350; this.send({ t: 'use' });
+  }
+  onEvent(m) {        // einmalige Meldungen vom Server: {t:'fx'|'ev', k, ...}
+    const me = this.me;
+    if (m.t === 'ev' && m.k === 'pick') this.item = m.item;
+    if (m.t === 'fx') {
+      if (m.k === 'boost') me.boostT = m.d;
+      else if (m.k === 'stun') me.stunT = m.d;
+      else if (m.k === 'deflect') { const c = Math.cos(m.a), s = Math.sin(m.a); me.heading += m.a; const vx = me.vx * c - me.vy * s, vy = me.vx * s + me.vy * c; me.vx = vx * 0.85; me.vy = vy * 0.85; }
+    }
+    this.onFx && this.onFx(m);
   }
   removeCar(id) { if (id !== this.localId) this.race.cars.delete(id); }
   reset(x, y, h) { const m = this.me; Object.assign(m, { x, y, heading: h, vx: 0, vy: 0, speed: 0, steer: 0 }); }

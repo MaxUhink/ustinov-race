@@ -1,12 +1,16 @@
 // Zentrale Einstellungen. Alles in Metern / Sekunden. Läuft im Browser UND in Node (spätere Server-Simulation).
 
-// Fahrbahnbreite in Metern je highway-Tag (Gesamtbreite, nicht Halbbreite)
-export const ROAD_WIDTH = {
+// Fahrbahnbreite in Metern je highway-Tag (Gesamtbreite, nicht Halbbreite).
+// Für bis zu 30 Fahrer sind die befahrbaren Straßen doppelt so breit wie in der Wirklichkeit (ROAD_SCALE); Fuß-/Radwege bleiben schmal.
+export const ROAD_SCALE = 2;
+const REAL_WIDTH = {
   motorway: 14, trunk: 12, primary: 10, secondary: 8.5, tertiary: 7,
   unclassified: 6, residential: 6, living_street: 5, service: 4, track: 3.5,
   pedestrian: 4, footway: 3, path: 3, cycleway: 3, bridleway: 3
 };
-export const DEFAULT_ROAD_WIDTH = 5;
+const NARROW = new Set(['pedestrian', 'footway', 'path', 'cycleway', 'bridleway', 'track']);
+export const ROAD_WIDTH = Object.fromEntries(Object.entries(REAL_WIDTH).map(([k, v]) => [k, NARROW.has(k) ? v : v * ROAD_SCALE]));
+export const DEFAULT_ROAD_WIDTH = 5 * ROAD_SCALE;
 // Wege, die nicht befahrbar sind (werden nur dünn gezeichnet, nicht im Routing-Graph, keine Fahrbahn)
 export const NON_DRIVABLE = new Set(['steps', 'proposed', 'construction', 'elevator', 'corridor', 'platform', 'raceway']);
 
@@ -27,7 +31,7 @@ export const COURSE = {
   gateExtra: 4,           // Checkpoint-Breite = Fahrbahn + 2*gateExtra
   deadEndMax: 60,         // Absperrung spätestens nach so vielen Metern abseits des Kurses
   barrierMinOffset: 8,    // Absperrung mind. so weit von der Kreuzung entfernt
-  routeMinWidth: 5,       // Rundkurs nur auf Straßen mit mind. so viel Breite (m); Fuß-/Radwege/Zufahrten bleiben Nebenstraßen
+  routeMinWidth: 10,       // Rundkurs nur auf Straßen mit mind. so viel Breite (m); Fuß-/Radwege/Zufahrten bleiben Nebenstraßen
   mainSchoolName: /ustinov/i,
   laps: 3,
   countdown: 3

@@ -65,3 +65,10 @@ Kartendaten © OpenStreetMap-Mitwirkende (ODbL).
 - **Tests:** `npm test` (20 simulierte Spieler über echte WebSockets).
 - **Einzelspieler:** `/?solo`.
 - Zum Erweitern (Fahrzeuge/Fahrer): Spielerprofil liegt in `Room.players` (`name`, `color`) und in der Nachricht `profile`.
+
+## Items (nur Mehrspieler)
+
+Blasen mit Symbol liegen am Fahrbahnrand (alle ca. 120 m links und rechts, nach dem Einsammeln 6 s weg). Es gilt immer nur das zuletzt eingesammelte Item; Einsetzen mit Taste **E** / Enter oder dem runden Knopf (grau, solange man nichts hat).
+⚡ Boost (3 s) · 🚀 Rakete (zielsuchend auf den nächsten Fahrer vor dir, 1 s betäubt; niemand vor dir = Item bleibt) · 🌑 Sonnenfinsternis (Bildschirm aller anderen 0,5 s schwarz) · 🍌 Banane (liegt auf der Strecke, lenkt den Fahrer um 45° ab).
+Regeln und Zahlen: `public/src/shared/items.mjs`, Server-Logik in `server/room.mjs`, Test `test/items.mjs`.
+Straßen sind doppelt so breit wie in Wirklichkeit (`ROAD_SCALE` in `config.mjs`).

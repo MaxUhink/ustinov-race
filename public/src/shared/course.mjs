@@ -162,8 +162,8 @@ export function buildCourse(world, cfg = COURSE) {
     if (!id || degree(id) < 3) continue;
     const prevSeg = segs[(i - 1 + segs.length) % segs.length];
     const dOut = Math.min(sg.len * 0.5, sg.hw + 7), dIn = Math.min(prevSeg.len * 0.5, prevSeg.hw + 12);
-    arrows.push({ x: sg.ax + sg.tx * dOut, y: sg.ay + sg.ty * dOut, dx: sg.tx, dy: sg.ty, size: Math.max(2.2, sg.hw * 0.9) });
-    arrows.push({ x: sg.ax - prevSeg.tx * dIn, y: sg.ay - prevSeg.ty * dIn, dx: prevSeg.tx, dy: prevSeg.ty, size: Math.max(2.0, prevSeg.hw * 0.8) });
+    arrows.push({ x: sg.ax + sg.tx * dOut, y: sg.ay + sg.ty * dOut, dx: sg.tx, dy: sg.ty, size: Math.min(4.5, Math.max(2.2, sg.hw * 0.9)) });
+    arrows.push({ x: sg.ax - prevSeg.tx * dIn, y: sg.ay - prevSeg.ty * dIn, dx: prevSeg.tx, dy: prevSeg.ty, size: Math.min(4, Math.max(2.0, prevSeg.hw * 0.8)) });
   }
 
   // Sackgassen: Nebenstraßen enden nach max. deadEndMax Metern (oder früher am Straßenende) mit einer Absperrung
@@ -197,8 +197,8 @@ export function buildCourse(world, cfg = COURSE) {
 
   // Aufstellplätze hinter der Startlinie
   const spawn = i => {
-    const back = 6 + 6 * Math.floor(i / 2), p = route.pointAt(-back);
-    const lat = (i % 2 ? 1 : -1) * Math.min(1.5, p.hw * 0.45);
+    const back = 6 + 6 * Math.floor(i / 3), p = route.pointAt(-back);       // 3 Autos pro Reihe, bis ca. 40 Fahrer
+    const lat = ((i % 3) - 1) * Math.min(3.4, p.hw * 0.5);
     return { x: p.x - p.ty * lat, y: p.y + p.tx * lat, heading: Math.atan2(p.ty, p.tx) };
   };
 

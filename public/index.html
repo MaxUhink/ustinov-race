@@ -16,7 +16,7 @@
   #mini { display: block; width: 220px; height: 220px; border-radius: 8px; }
   #center { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 140px; font-weight: 900; text-shadow: 0 6px 24px rgba(0,0,0,.7); pointer-events: none; }
   #demo { left: 50%; top: 14px; transform: translateX(-50%); background: rgba(190, 60, 20, .92); font-size: 15px; text-align: center; max-width: 60vw; }
-  #help { left: 14px; bottom: 14px; font-size: 13px; font-weight: 600; color: #cfe3f7; }
+  #help { left: 14px; bottom: 14px; max-width: calc(50vw - 70px); font-size: 13px; font-weight: 600; color: #cfe3f7; }
   #err { inset: 0; margin: auto; width: min(640px, 90vw); height: fit-content; background: rgba(160, 30, 30, .95); font-size: 16px; white-space: pre-wrap; }
   .hidden { display: none; }
   #src { position: fixed; left: 50%; bottom: 4px; transform: translateX(-50%); font-size: 11px; color: rgba(255,255,255,.7); text-shadow: 0 1px 2px #000; }
@@ -36,6 +36,14 @@
   body.touch #demo { font-size: 11px; top: auto; bottom: 4px; max-width: 40vw; padding: 3px 8px; }
   body.touch #src { display: none; }
   
+  .item { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: 18px; width: 82px; height: 82px; border-radius: 50%; border: 4px solid #ffd54f; background: rgba(255,255,255,.9); color: #000; font-size: 40px; line-height: 1; cursor: pointer; touch-action: manipulation; box-shadow: 0 0 18px rgba(255,213,79,.7); display: none; }
+  body.ingame .item { display: block; }
+  .item small { display: block; font: 800 11px system-ui; color: #444; margin-top: 2px; }
+  .item.off { border-color: #6b7785; box-shadow: none; filter: grayscale(1); opacity: .5; cursor: default; }
+  body.touch .item { bottom: 10px; width: 74px; height: 74px; font-size: 34px; }
+  #toast { position: fixed; z-index: 7; left: 50%; top: 60px; transform: translateX(-50%); background: rgba(10,18,28,.85); color: #fff; font: 800 20px system-ui, Arial; padding: 8px 18px; border-radius: 14px; white-space: nowrap; }
+  #dark { position: fixed; inset: 0; background: #000; z-index: 26; pointer-events: none; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
@@ -44,7 +52,7 @@
 <div id="miniWrap" class="box"><canvas id="mini" width="440" height="440"></canvas></div>
 <div id="center"></div>
 <div id="demo" class="box hidden"></div>
-<div id="help" class="box hidden">W/↑ Gas · S/↓ Bremse/Rückwärts · A D/← → Lenken · Leertaste Handbremse · R zurück zum Checkpoint · F2 Debug</div>
+<div id="help" class="box hidden">W/↑ Gas · S/↓ Bremse/Rückwärts · A D/← → Lenken · Leertaste Handbremse · E Item · R zurück zum Checkpoint</div>
 <div id="err" class="box hidden"></div>
 <div id="src"></div>
 <div id="lobby" class="panel hidden"><div class="card">
@@ -64,6 +72,9 @@
 </div></div>
 <div id="podium" class="panel hidden"></div>
 <button id="snd" style="position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:25;font-size:22px;padding:4px 10px;border-radius:12px;border:0;background:rgba(0,0,0,.55);color:#fff;cursor:pointer">🔊</button>
+<button id="itemBtn" class="item off" aria-label="Item einsetzen"><span id="itemIcon">·</span><small>E</small></button>
+<div id="toast" class="hidden"></div>
+<div id="dark" class="hidden"></div>
 <div id="conn" class="box hidden" style="left:50%;top:14px;transform:translateX(-50%);z-index:40;background:rgba(190,60,20,.95)">Verbindung unterbrochen – verbinde neu …</div>
 <script type="module" src="src/client/main.mjs"></script>
 </body>

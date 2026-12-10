@@ -28,8 +28,9 @@ ok(st.course === 'kurz' && st.laps === 2 && st.players.length === N, 'Start: Str
 // Client-Seite: Strecke bauen wie im Browser und prüfen, dass die Signatur übereinstimmt
 import fs from 'node:fs';
 const { buildWorld } = await import('../public/src/shared/world.mjs'); const { buildCourse } = await import('../public/src/shared/course.mjs'); const { courseConfig } = await import('../public/src/shared/config.mjs');
+const { placeBoxes } = await import('../public/src/shared/items.mjs');
 const world = buildWorld(JSON.parse(fs.readFileSync('public/map_data.json', 'utf8'))); const course = buildCourse(world, courseConfig('kurz'));
-ok(st.sig === `${course.gates.length}:${Math.round(course.route.length)}`, 'Strecken-Signatur Server = Client ' + st.sig);
+ok(st.sig === `${course.gates.length}:${Math.round(course.route.length)}:${placeBoxes(course, world).length}`, 'Strecken-Signatur Server = Client ' + st.sig);
 
 await new Promise(r => setTimeout(r, 3500));       // Countdown
 const L = course.route.length, T0 = Date.now();

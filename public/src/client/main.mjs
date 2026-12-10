@@ -9,6 +9,7 @@ import { loadMap } from './mapsource.mjs';
 import { createNet } from './net.mjs';
 import { showPodium, fmtTime as fmt } from './podium.mjs';
 import { createAudio } from './audio.mjs';
+import { ITEMS, placeBoxes } from '../shared/items.mjs';
 const audio = createAudio();
 
 const $ = id => document.getElementById(id);
@@ -23,7 +24,7 @@ async function boot() {
   status('Lade Karte …');
   const { map, source, note } = await loadMap(status);
   $('center').style.fontSize = ''; $('center').textContent = '';
-  const world = state.world = buildWorld(map); state.source = source;
+  state.map = map; const world = state.world = buildWorld(map); state.source = source;
   $('err').onclick = () => $('err').classList.add('hidden');
   if (note) { fail(note); setTimeout(() => $('err').classList.add('hidden'), 8000); }
   if (world.synthetic) { const d = $('demo'); d.textContent = 'DEMO-KARTE (synthetisch, keine echten OSM-Daten)'; d.classList.remove('hidden'); }
@@ -32,6 +33,7 @@ async function boot() {
     if (code === 'KeyR') state.session?.respawn();
     if (code === 'F2') state.renderer?.toggleDebug();
     if (code === 'KeyM') toggleSound();
+    if (code === 'KeyE' || code === 'Enter') state.session?.useItem?.();
   });
   if (solo) startSolo(); else startOnline();
 }
@@ -46,12 +48,36 @@ function sounds(race, car) {
   if (car.finished && !snd.fin) audio.finish(); else if (car.lap > snd.lap && !car.finished) audio.lap();
   snd.fin = !!car.finished; snd.lap = car.lap;
 }
+let toastT = null;
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.add('hidden'), 2200); }
+function onFx(m) {
+  if (m.t === 'ev') {
+    if (m.k === 'pick') { audio.pick(); toast(`${ITEMS[m.item].icon} ${ITEMS[m.item].name}  –  mit E / Knopf einsetzen`); }
+    else if (m.k === 'notarget') toast('🚀 Niemand vor dir!');
+    else if (m.k === 'hit') { audio.hit(); toast(`🚀 Treffer bei ${m.who}!`); }
+  } else if (m.t === 'fx') {
+    if (m.k === 'boost') { audio.boost(); toast('⚡ Boost!'); }
+    else if (m.k === 'stun') { audio.hit(); toast(`💫 ${m.by} hat dich erwischt!`); }
+    else if (m.k === 'deflect') { audio.slip(); toast(`🍌 Ausgerutscht! (Banane von ${m.by})`); }
+    else if (m.k === 'eclipse') { audio.dark(); const d = $('dark'); d.classList.remove('hidden'); setTimeout(() => d.classList.add('hidden'), m.d * 1000); }
+  }
+}
+const itemBtn = $('itemBtn');
+itemBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); state.session?.useItem?.(); });
+let lastItem = null;
+function updateItemUi(s) {
+  const it = s.item || null;
+  itemBtn.classList.toggle('off', !it); $('itemIcon').textContent = it ? ITEMS[it].icon : '·';
+  if (lastItem && !it && lastItem === 'rocket' && s.race.phase === 'running') audio.rocket();
+  lastItem = it;
+}
 function courseById(id) {
-  if (!state.courseCache.has(id)) state.courseCache.set(id, buildCourse(state.world, courseConfig(id)));
+  // jede Strecke mit eigener Welt (der Kursbau fügt Absperrungen als Hindernisse hinzu)
+  if (!state.courseCache.has(id)) { const world = buildWorld(state.map); const c = buildCourse(world, courseConfig(id)); c.world = world; state.courseCache.set(id, c); }
   return state.courseCache.get(id);
 }
 function setupGame(course) {
-  state.course = course;
+  state.course = course; state.world = course.world;
   state.renderer = createRenderer($('game'), state.world, course);
   state.drawMini = createMinimap($('mini'), course);
   $('help').classList.remove('hidden');
@@ -66,7 +92,7 @@ function startLoop() {
 }
 function tickGame(dt) {
   const s = state.session, race = s.race, car = s.me, course = state.course;
-  s.update(dt, state.readInput()); sounds(race, car);
+  s.update(dt, state.readInput()); sounds(race, car); if (s.boxes) updateItemUi(s);
   state.renderer.render(s); state.drawMini(car);
   const lapNow = Math.min(car.lap + 1, race.laps);
   const t = race.phase === 'running' ? race.time - car.lapStart : 0;
@@ -122,6 +148,7 @@ function startOnline() {
       case 'start': onStart(m); break;
       case 's': state.session?.onState(m); break;
       case 'reset': state.session?.reset(m.x, m.y, m.h); break;
+      case 'fx': case 'ev': state.session?.onEvent(m); break;
       case 'results': onResults(m); break;
       case 'tolobby': toLobby(); break;
       case 'kicked': joined = false; sessionStorage.removeItem('ur-token'); $('joinErr').textContent = 'Du wurdest von der Lehrkraft entfernt.'; toLobby(); break;
@@ -144,10 +171,10 @@ function startOnline() {
     if (state.session && state.session.raceNo === m.no) return;           // erneute Verbindung während des Rennens
     state.podium?.stop(); state.podium = null;
     let course; try { course = courseById(m.course); } catch (e) { return fail('Strecke konnte nicht gebaut werden: ' + e.message); }
-    if (m.sig !== `${course.gates.length}:${Math.round(course.route.length)}`) return fail('Die Kartendaten dieses Geräts passen nicht zum Server. Bitte Seite neu laden (Karte: ' + state.source + ').');
+    if (m.sig !== `${course.gates.length}:${Math.round(course.route.length)}:${placeBoxes(course, course.world).length}`) return fail('Die Kartendaten dieses Geräts passen nicht zum Server. Bitte Seite neu laden (Karte: ' + state.source + ').');
     setupGame(course); lobby.classList.add('hidden');
     state.session = new NetSession(state.world, course, state.myId, m.players, m.countdown, m.laps, o => net.send(o));
-    state.session.raceNo = m.no; Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });
+    state.session.raceNo = m.no; state.session.onFx = onFx; document.body.classList.add('ingame'); lastItem = null; Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });
     window.__game = { world: state.world, course, session: state.session };
     startLoop();
   }
@@ -156,7 +183,7 @@ function startOnline() {
     state.podium = showPodium($('podium'), m, state.myId, '<p class="muted" style="text-align:center">Die Lehrkraft startet die nächste Runde.</p>', () => audio.reveal());
   }
   function toLobby() {
-    state.podium?.stop(); state.podium = null; state.session = null; $('hud').innerHTML = ''; $('center').textContent = '';
+    state.podium?.stop(); state.podium = null; state.session = null; document.body.classList.remove('ingame'); $('hud').innerHTML = ''; $('center').textContent = '';
     $('help').classList.add('hidden'); showLobby();
   }
 }
