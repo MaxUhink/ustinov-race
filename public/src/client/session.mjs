@@ -15,3 +15,63 @@ export class LocalSession {
   }
   respawn() { this.race.respawn(this.localId); }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Mehrspieler-Sitzung. Das eigene Auto wird lokal simuliert (direkte Steuerung, keine Verzögerung), die Position geht ~20x/s an den
+// Server. Der Server zählt Checkpoints/Runden/Platzierung und liefert die Positionen der anderen (werden hier weich nachgeführt).
+import { stepCar, createCar, NO_INPUT } from '../shared/sim.mjs';
+
+export class NetSession {
+  constructor(world, course, localId, players, countdown, laps, send) {
+    this.world = world; this.course = course; this.localId = localId; this.send = send; this.DT = 1 / 60; this.acc = 0; this.sendAcc = 0; this.tp = false;
+    this.race = { world, course, cars: new Map(), phase: 'countdown', countdown, time: 0, laps };
+    this.rank = null; this.total = players.length; this.info = new Map();
+    for (const p of players) {
+      const car = createCar(p.id, course.spawn(p.slot)); car.name = p.name; car.color = p.color; this.race.cars.set(p.id, car); this.info.set(p.id, p);
+    }
+    this.me = this.race.cars.get(localId); this.mark = performance.now(); this.base = { countdown, time: 0 };
+    this.me.tx = this.me.x; this.me.ty = this.me.y;
+  }
+  update(frameDt, input) {
+    const r = this.race, now = performance.now(), el = (now - this.mark) / 1000;
+    if (r.phase === 'countdown') r.countdown = Math.max(0, this.base.countdown - el); else r.time = this.base.time + el;
+    const running = r.phase === 'running';
+    this.acc = Math.min(this.acc + frameDt, 0.25);
+    while (this.acc >= this.DT) { stepCar(this.me, running ? input : NO_INPUT, this.DT, this.world); this.acc -= this.DT; }
+    for (const c of r.cars.values()) {          // andere Autos: zum letzten bekannten Stand (+ Bewegung) hinziehen
+      if (c === this.me || c.tx === undefined) continue;
+      const age = Math.min((now - c.tAt) / 1000, 0.4), k = Math.min(1, frameDt * 10);
+      c.x += (c.tx + c.vx * age - c.x) * k; c.y += (c.ty + c.vy * age - c.y) * k;
+      let d = c.th - c.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); c.heading += d * k;
+      c.speed = Math.hypot(c.vx, c.vy);
+    }
+    this.sendAcc += frameDt;
+    if (this.sendAcc >= 0.05) {
+      this.sendAcc = 0; const m = this.me;
+      if (running) this.send({ t: 'p', x: +m.x.toFixed(2), y: +m.y.toFixed(2), h: +m.heading.toFixed(3), vx: +m.vx.toFixed(2), vy: +m.vy.toFixed(2), tp: this.tp ? 1 : undefined });
+      this.tp = false;
+    }
+  }
+  onState(m) {          // {ph, cd, time, cars:[[id,x,y,h,vx,vy]...], me:{...}}
+    const r = this.race, was = r.phase; r.phase = m.ph; this.mark = performance.now(); this.base = { countdown: m.cd, time: m.time };
+    if (m.ph === 'running' && was !== 'running') r.time = m.time;
+    this.total = m.n || this.total;
+    for (const a of m.cars || []) {
+      if (a[0] === this.localId) continue;
+      let c = r.cars.get(a[0]);
+      if (!c) { const p = this.info.get(a[0]) || { name: '?', color: '#999' }; c = createCar(a[0], { x: a[1], y: a[2], heading: a[3] }); c.name = p.name; c.color = p.color; r.cars.set(a[0], c); }
+      c.tx = a[1]; c.ty = a[2]; c.th = a[3]; c.vx = a[4]; c.vy = a[5]; c.tAt = performance.now();
+      if (Math.hypot(c.tx - c.x, c.ty - c.y) > 25) { c.x = c.tx; c.y = c.ty; c.heading = c.th; }
+    }
+    if (m.me) {
+      const me = this.me; this.rank = m.me.rank;
+      me.lap = m.me.lap; me.next = m.me.next; me.finished = m.me.fin; me.best = m.me.best; me.lapTimes = m.me.laps; me.lapStart = m.me.lapStart;
+    }
+  }
+  removeCar(id) { if (id !== this.localId) this.race.cars.delete(id); }
+  reset(x, y, h) { const m = this.me; Object.assign(m, { x, y, heading: h, vx: 0, vy: 0, speed: 0, steer: 0 }); }
+  respawn() {
+    const gs = this.course.gates, m = this.me, g = gs[(m.next - 1 + gs.length) % gs.length];
+    Object.assign(m, { x: g.x, y: g.y, heading: Math.atan2(g.ty, g.tx), vx: 0, vy: 0, speed: 0, steer: 0 }); this.tp = true; this.sendAcc = 1;
+  }
+}

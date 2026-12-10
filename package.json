@@ -8,7 +8,13 @@
     "fetch-map": "node scripts/fetch-map.mjs",
     "demo-map": "node scripts/make-demo-map.mjs",
     "check": "node scripts/check-course.mjs",
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "test": "node test/collision.mjs && node test/room.mjs"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  }
 }

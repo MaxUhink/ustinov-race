@@ -1,0 +1,29 @@
+// Siegerehrung: erst Platz 3, dann 2, dann 1 (nur die vorhandenen), danach die komplette Ergebnisliste.
+export const fmtTime = s => s == null ? '–' : `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export function showPodium(root, res, myId, extra = '') {
+  const fin = res.list.filter(e => e.finished), top = fin.slice(0, 3);
+  const byPlace = [null, top[0], top[1], top[2]];
+  const step = p => { const e = byPlace[p]; return `<div class="step p${p}${e ? '' : ' empty'}" data-p="${p}"><div class="who">${e ? `<div class="name">${esc(e.name)}</div><div class="car" style="background:${e.color}"></div><div class="time">${fmtTime(e.time)}</div>` : ''}</div><div class="block">${p}</div></div>`; };
+  const rows = res.list.map(e => `<tr class="${e.id === myId ? 'me' : ''}"><td>${e.finished ? e.place + '.' : '–'}</td><td><span class="dot" style="display:inline-block;background:${e.color};vertical-align:middle"></span> ${esc(e.name)}</td><td>${e.finished ? fmtTime(e.time) : 'nicht im Ziel'}</td><td>${fmtTime(e.best)}</td></tr>`).join('');
+  root.innerHTML = `<h1>${fin.length ? '🏆 Siegerehrung' : 'Rennen beendet'}</h1>
+    ${fin.length ? `<div class="stage">${step(2)}${step(1)}${step(3)}</div>` : ''}
+    <div class="rest card" style="margin-top:14px"><table class="board"><tr><th>Platz</th><th>Fahrer</th><th>Zeit</th><th>Beste Runde</th></tr>${rows}</table>${extra}</div>`;
+  root.classList.remove('hidden');
+  const timers = []; let k = 0;
+  const reveal = p => { root.querySelector(`.step.p${p}`)?.classList.add('show'); if (p === 1) confetti(); };
+  const order = [3, 2, 1].filter(p => byPlace[p]);
+  order.forEach(p => timers.push(setTimeout(() => reveal(p), 900 + 3200 * k++)));
+  timers.push(setTimeout(() => root.querySelector('.rest').classList.add('show'), 900 + 3200 * k));
+  if (!order.length) root.querySelector('.rest').classList.add('show');
+  return { stop() { timers.forEach(clearTimeout); document.querySelectorAll('.confetti').forEach(n => n.remove()); root.classList.add('hidden'); root.innerHTML = ''; } };
+}
+function confetti() {
+  const cols = ['#ffd54f', '#ef5350', '#42a5f5', '#66bb6a', '#ab47bc', '#fff'];
+  for (let i = 0; i < 90; i++) {
+    const d = document.createElement('div'); d.className = 'confetti';
+    d.style.left = Math.random() * 100 + 'vw'; d.style.background = cols[i % cols.length]; d.style.animationDuration = 2.5 + Math.random() * 3 + 's'; d.style.animationDelay = Math.random() * 1.2 + 's';
+    d.style.transform = `rotate(${Math.random() * 360}deg)`; document.body.appendChild(d); setTimeout(() => d.remove(), 8000);
+  }
+}

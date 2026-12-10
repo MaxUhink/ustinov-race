@@ -54,3 +54,14 @@ Sackgassen: Von jedem Kurs-Knoten aus werden alle abzweigenden Nebenstraßen ver
 - Fremde Autos kollidieren noch nicht miteinander.
 
 Kartendaten © OpenStreetMap-Mitwirkende (ODbL).
+
+## Mehrspieler (Klassenrennen)
+
+- **Schüler:** öffnen die Server-Adresse, geben Namen ein, wählen eine Farbe und warten in der Lobby.
+- **Lehrkraft:** `/host.html` + Passwort (`HOST_PASSWORD`). Dort Strecke (kurz/mittel/lang) und Rundenzahl wählen, starten, ggf. beenden. Am Ende zeigt jeder Bildschirm die Siegerehrung (Platz 3, 2, 1) und die Ergebnisliste.
+- **Technik:** `server.mjs` liefert die Seiten aus und betreibt den Raum (`server/room.mjs`) per WebSocket (`/ws`). Die Fahrphysik läuft im Browser; der Server prüft Sprünge, zählt Checkpoints/Runden und bestimmt die Platzierung. Autos kollidieren nicht miteinander.
+- **Rennende:** wenn alle verbundenen Fahrer im Ziel sind, die Lehrkraft beendet, oder 120 s nach dem ersten Zieleinlauf (dann zählen Nachzügler nach Fortschritt).
+- **Online stellen (Render):** Repo mit Render verbinden (Blueprint `render.yaml`), `HOST_PASSWORD` setzen. Kostenloser Dienst schläft nach Leerlauf ein – vor der AG einmal aufrufen.
+- **Tests:** `npm test` (20 simulierte Spieler über echte WebSockets).
+- **Einzelspieler:** `/?solo`.
+- Zum Erweitern (Fahrzeuge/Fahrer): Spielerprofil liegt in `Room.players` (`name`, `color`) und in der Nachricht `profile`.

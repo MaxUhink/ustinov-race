@@ -1,10 +1,11 @@
 // Prüft public/map_data.json: Kurs bauen, Kennzahlen ausgeben und einen Bot headless Runden fahren lassen.
-//   node scripts/check-course.mjs [laps]
+//   node scripts/check-course.mjs [laps]      (Strecke wählen: COURSE_ID=kurz|mittel|lang)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildWorld } from '../public/src/shared/world.mjs';
 import { buildCourse } from '../public/src/shared/course.mjs';
+import { courseConfig } from '../public/src/shared/config.mjs';
 import { Race } from '../public/src/shared/sim.mjs';
 import { polyDistance } from '../public/src/shared/geometry.mjs';
 
@@ -15,7 +16,7 @@ console.log(map.meta.synthetic ? '*** SYNTHETISCHE DEMO-KARTE ***' : 'Echte OSM-
 
 const world = buildWorld(map);
 let course;
-try { course = buildCourse(world); } catch (e) { console.error('KURS FEHLGESCHLAGEN:', e.message); process.exit(2); }
+try { course = buildCourse(world, process.env.STREETS ? { ...courseConfig(), streets: process.env.STREETS.split(',') } : courseConfig(process.env.COURSE_ID)); } catch (e) { console.error('KURS FEHLGESCHLAGEN:', e.message); process.exit(2); }
 course.laps = laps;
 console.log('Kurs:', course.info);
 console.log('Checkpoints:', course.gates.length, '| Pfeile:', course.arrows.length, '| Absperrungen:', course.barriers.length,

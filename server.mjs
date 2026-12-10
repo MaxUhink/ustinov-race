@@ -1,17 +1,28 @@
-// Minimaler statischer Dev-Server (keine Abhängigkeiten): npm start -> http://localhost:8080
-// ES-Module funktionieren nicht über file://, deshalb braucht das Spiel einen HTTP-Server.
-// SPÄTER (Multiplayer): hier WebSocketServer anhängen und public/src/shared/* in Node importieren.
+// Spiel-Server: liefert die Webseiten aus (public/) UND betreibt den Mehrspieler-Raum per WebSocket (/ws).
+//   Start:  npm start         -> http://localhost:8080  (Spieler)   http://localhost:8080/host.html  (Lehrkraft)
+//   Passwort der Lehrkraft:  Umgebungsvariable HOST_PASSWORD (sonst wird beim Start ein zufälliges ausgegeben)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { buildWorld } from './public/src/shared/world.mjs';
+import { Room } from './server/room.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = parseInt(process.env.PORT, 10) || 8080;
 const MIME = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css; charset=utf-8' };
+const hostPassword = process.env.HOST_PASSWORD || Math.random().toString(36).slice(2, 8);
 
-http.createServer((req, res) => {
+const map = JSON.parse(fs.readFileSync(path.join(ROOT, 'map_data.json'), 'utf8'));
+const world = buildWorld(map);
+const room = new Room(world, { hostPassword, log: m => console.log(new Date().toISOString().slice(11, 19), m) });
+// Strecken beim Start bauen: Fehler sofort sehen, erster Spielstart ohne Verzögerung
+for (const id of ['kurz', 'mittel', 'lang']) { try { room.courseFor(id); } catch (e) { console.error('Strecke', id, 'nicht baubar:', e.message); } }
+
+const server = http.createServer((req, res) => {
   let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); return res.end(); }
+  if (p === '/healthz') { res.writeHead(200); return res.end('ok'); }
   if (p.endsWith('/')) p += 'index.html';
   const file = path.normalize(path.join(ROOT, p));
   if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end(); }
@@ -20,4 +31,23 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(data);
   });
-}).listen(PORT, () => console.log(`Spiel läuft: http://localhost:${PORT}`));
+});
+
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048 });
+wss.on('connection', ws => {
+  const conn = { send: o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, close: () => ws.close(), player: null };
+  ws.isAlive = true; ws.on('pong', () => (ws.isAlive = true));
+  room.connect(conn);
+  ws.on('message', d => { let m; try { m = JSON.parse(d); } catch { return; } try { room.message(conn, m); } catch (e) { console.error('Fehler bei Nachricht', e); } });
+  ws.on('close', () => room.disconnect(conn));
+  ws.on('error', () => {});
+});
+// tote Verbindungen erkennen (Gerät aus, WLAN weg) und den Raum im Takt weiterlaufen lassen
+setInterval(() => { for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); } }, 10000);
+let last = Date.now();
+setInterval(() => { const n = Date.now(), dt = Math.min((n - last) / 1000, 0.5); last = n; try { room.tick(dt); } catch (e) { console.error('Tick-Fehler', e); } }, 66);
+
+server.listen(PORT, () => {
+  console.log(`Spiel läuft:   http://localhost:${PORT}`);
+  console.log(`Lehrkraft:     http://localhost:${PORT}/host.html   Passwort: ${hostPassword}${process.env.HOST_PASSWORD ? ' (aus HOST_PASSWORD)' : ' (zufällig – für Dauerbetrieb HOST_PASSWORD setzen)'}`);
+});

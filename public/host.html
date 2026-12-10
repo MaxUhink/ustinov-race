@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ustinov-Rennen – Lehrkraft</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body style="margin:0;background:#1b2a3d">
+<div id="login" class="panel"><div class="card">
+  <h1>Lehrkraft-Zugang</h1><p>Nur für dich: Hier startest du die Rennen.</p>
+  <h2>Passwort</h2><input id="pw" type="password" autocomplete="current-password">
+  <button id="loginBtn" class="btn">Anmelden</button><p id="loginErr" class="err"></p>
+</div></div>
+<div id="main" class="panel hidden" style="align-items:flex-start"><div class="card" style="width:min(720px,100%)">
+  <h1>🏁 Rennleitung</h1>
+  <p class="muted">Schüler öffnen diesen Link:</p><div id="link" class="big"></div>
+  <div id="setup">
+    <div class="row"><div><h2>Strecke</h2><select id="course"></select></div><div><h2>Runden</h2><input id="laps" type="number" min="1" max="20" value="3"></div></div>
+    <button id="startBtn" class="btn" disabled>Rennen starten</button>
+    <p id="startInfo" class="muted"></p>
+  </div>
+  <div id="live" class="hidden">
+    <h2 id="liveTitle">Rennen läuft</h2><div id="liveBoard"></div>
+    <button id="endBtn" class="btn red">Rennen jetzt beenden</button>
+  </div>
+  <h2>Spieler (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>
+  <p id="err" class="err"></p>
+</div></div>
+<div id="podium" class="panel hidden"></div>
+<script type="module">
+import { showPodium, fmtTime } from './src/client/podium.mjs';
+import { createNet } from './src/client/net.mjs';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let net, authed = false, lobby = null, pod = null, settingsLocked = false;
+$('pw').value = sessionStorage.getItem('ur-hostpw') || '';
+$('link').textContent = location.origin + '/';
+const login = () => { $('loginErr').textContent = ''; net.send({ t: 'host', pass: $('pw').value }); };
+net = createNet(m => {
+  switch (m.t) {
+    case 'hostdenied': authed = false; $('loginErr').textContent = 'Passwort falsch.'; $('login').classList.remove('hidden'); $('main').classList.add('hidden'); break;
+    case 'hostok': authed = true; sessionStorage.setItem('ur-hostpw', $('pw').value); $('login').classList.add('hidden'); $('main').classList.remove('hidden');
+      $('course').innerHTML = m.courses.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join(''); break;
+    case 'lobby': lobby = m; draw(); break;
+    case 's': drawLive(m); break;
+    case 'results': pod?.stop(); pod = showPodium($('podium'), m, null, '<button id="backBtn" class="btn grey">Neue Runde – zurück zur Lobby</button>');
+      document.getElementById('backBtn').onclick = () => net.send({ t: 'lobby' }); break;
+    case 'tolobby': pod?.stop(); pod = null; break;
+    case 'error': $('err').textContent = m.msg; break;
+  }
+}, st => { if (st === 'open' && $('pw').value && sessionStorage.getItem('ur-hostpw')) login(); if (st === 'failed') $('loginErr').textContent = 'Server nicht erreichbar.'; });
+$('loginBtn').onclick = login; $('pw').onkeydown = e => { if (e.key === 'Enter') login(); };
+function draw() {
+  const m = lobby, inLobby = m.phase === 'lobby';
+  $('cnt').textContent = m.players.length;
+  $('plist').innerHTML = m.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</span><button class="btn small red" data-k="${p.id}" title="Entfernen">✕</button></li>`).join('');
+  $('plist').querySelectorAll('button').forEach(b => b.onclick = () => net.send({ t: 'kick', id: +b.dataset.k }));
+  $('setup').classList.toggle('hidden', !inLobby); $('live').classList.toggle('hidden', inLobby);
+  if (inLobby && document.activeElement !== $('laps')) { $('course').value = m.settings.course; $('laps').value = m.settings.laps; }
+  $('startBtn').disabled = !m.players.length;
+  $('startInfo').textContent = m.players.length ? `${m.players.length} Fahrer bereit.` : 'Noch niemand in der Lobby.';
+}
+const sendSetup = () => net.send({ t: 'setup', course: $('course').value, laps: +$('laps').value });
+$('course').onchange = sendSetup; $('laps').onchange = sendSetup;
+$('startBtn').onclick = () => { sendSetup(); net.send({ t: 'start' }); };
+$('endBtn').onclick = () => { if (confirm('Rennen jetzt beenden? Wer noch nicht im Ziel ist, wird nach Fortschritt gewertet.')) net.send({ t: 'end' }); };
+function drawLive(m) {
+  $('liveTitle').textContent = m.ph === 'countdown' ? 'Countdown …' : `Rennen läuft – ${fmtTime(m.time)}`;
+  $('liveBoard').innerHTML = '<table class="board"><tr><th>#</th><th>Fahrer</th><th>Runde</th><th>Ziel</th></tr>' + (m.board || []).map((b, i) =>
+    `<tr style="${b.on ? '' : 'opacity:.45'}"><td>${i + 1}</td><td><span class="dot" style="display:inline-block;background:${b.color};vertical-align:middle"></span> ${esc(b.name)}</td><td>${b.fin ? '–' : (b.lap + 1)}</td><td>${b.fin ? '🏁 ' + fmtTime(b.fin.time) : ''}</td></tr>`).join('') + '</table>';
+}
+</script>
+</body>
+</html>

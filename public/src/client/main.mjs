@@ -1,57 +1,150 @@
 import { buildWorld } from '../shared/world.mjs';
 import { buildCourse } from '../shared/course.mjs';
-import { LocalSession } from './session.mjs';
+import { courseConfig } from '../shared/config.mjs';
+import { LocalSession, NetSession } from './session.mjs';
 import { createInput } from './input.mjs';
 import { createRenderer } from './render.mjs';
 import { createMinimap } from './minimap.mjs';
 import { loadMap } from './mapsource.mjs';
+import { createNet } from './net.mjs';
+import { showPodium, fmtTime as fmt } from './podium.mjs';
 
 const $ = id => document.getElementById(id);
-const fmt = s => s == null ? '–' : `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 const fail = msg => { const e = $('err'); e.textContent = msg; e.classList.remove('hidden'); };
+const solo = new URLSearchParams(location.search).has('solo');
+const FALLBACK_COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#1e88e5', '#8e24aa', '#ec407a', '#6d4c41', '#eceff1', '#212121', '#7cb342'];
+
+const state = { world: null, course: null, source: '', renderer: null, drawMini: null, session: null, readInput: null, podium: null, running: false, last: 0, courseCache: new Map(), myId: null };
 
 async function boot() {
   const status = t => { $('center').style.fontSize = '28px'; $('center').textContent = t; };
   status('Lade Karte …');
   const { map, source, note } = await loadMap(status);
-  $('center').style.fontSize = '';
-  const world = buildWorld(map);
-  const course = buildCourse(world);              // wirft verständliche Fehler, falls Straßen fehlen
-  for (const w of course.warnings) console.warn('Kurs-Warnung:', w);
-  console.info('Kurs', course.info, '| Absperrungen:', course.barriers.length);
-  if (course.warnings.length) fail('Hinweis zum Rundkurs:\n• ' + course.warnings.join('\n• ') + '\n(Spiel läuft trotzdem; Klick zum Ausblenden)');
+  $('center').style.fontSize = ''; $('center').textContent = '';
+  const world = state.world = buildWorld(map); state.source = source;
   $('err').onclick = () => $('err').classList.add('hidden');
   if (note) { fail(note); setTimeout(() => $('err').classList.add('hidden'), 8000); }
-  console.info('Kartenquelle:', source);
   if (world.synthetic) { const d = $('demo'); d.textContent = 'DEMO-KARTE (synthetisch, keine echten OSM-Daten)'; d.classList.remove('hidden'); }
-
-  const session = new LocalSession(world, course);
-  const renderer = createRenderer($('game'), world, course);
-  const drawMini = createMinimap($('mini'), course);
-  const readInput = createInput(code => {
-    if (code === 'KeyR') session.respawn();
-    if (code === 'F2') renderer.toggleDebug();
-  });
-
-  let last = performance.now();
-  function frame(now) {
-    const dt = Math.min((now - last) / 1000, 0.1); last = now;
-    session.update(dt, readInput());
-    const car = session.me, race = session.race;
-    renderer.render(session);
-    drawMini(car);
-
-    const lapNow = Math.min(car.lap + 1, race.laps);
-    const t = race.phase === 'running' ? race.time - car.lapStart : 0;
-    $('hud').innerHTML =
-      `<div>Runde ${car.finished ? race.laps : lapNow} / ${race.laps}<small>Checkpoint ${car.next === 0 ? course.gates.length : car.next} / ${course.gates.length}</small></div>` +
-      `<div>Zeit ${fmt(car.finished ? car.finished.time : t)}<small>Beste Runde ${fmt(car.best)}</small></div>` +
-      `<div>${Math.round(Math.abs(car.speed) * 3.6)} km/h<small>${car.onRoad ? 'Straße' : '⚠ Abseits der Straße'}</small></div>`;
-    $('center').textContent = race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'LOS!' : (car.finished ? '🏁' : ''));
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
   $('src').textContent = 'Karte: ' + source;
-  window.__game = { world, course, session };   // für Debugging in der Konsole
+  state.readInput = createInput(code => {
+    if (code === 'KeyR') state.session?.respawn();
+    if (code === 'F2') state.renderer?.toggleDebug();
+  });
+  if (solo) startSolo(); else startOnline();
+}
+
+function courseById(id) {
+  if (!state.courseCache.has(id)) state.courseCache.set(id, buildCourse(state.world, courseConfig(id)));
+  return state.courseCache.get(id);
+}
+function setupGame(course) {
+  state.course = course;
+  state.renderer = createRenderer($('game'), state.world, course);
+  state.drawMini = createMinimap($('mini'), course);
+  $('help').classList.remove('hidden');
+}
+function startLoop() {
+  if (state.running) return; state.running = true; state.last = performance.now();
+  requestAnimationFrame(function frame(now) {
+    const dt = Math.min((now - state.last) / 1000, 0.1); state.last = now;
+    if (state.session) tickGame(dt);
+    requestAnimationFrame(frame);
+  });
+}
+function tickGame(dt) {
+  const s = state.session, race = s.race, car = s.me, course = state.course;
+  s.update(dt, state.readInput());
+  state.renderer.render(s); state.drawMini(car);
+  const lapNow = Math.min(car.lap + 1, race.laps);
+  const t = race.phase === 'running' ? race.time - car.lapStart : 0;
+  const rank = s.rank ? `<div>Platz ${s.rank} / ${s.total}<small>${race.cars.size} Fahrer</small></div>` : '';
+  $('hud').innerHTML = rank +
+    `<div>Runde ${car.finished ? race.laps : lapNow} / ${race.laps}<small>Checkpoint ${car.next === 0 ? course.gates.length : car.next} / ${course.gates.length}</small></div>` +
+    `<div>Zeit ${fmt(car.finished ? car.finished.time : t)}<small>Beste Runde ${fmt(car.best)}</small></div>` +
+    `<div>${Math.round(Math.abs(car.speed) * 3.6)} km/h<small>${car.onRoad ? 'Straße' : '⚠ Abseits der Straße'}</small></div>`;
+  $('center').textContent = race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'LOS!' : (car.finished ? '🏁 Im Ziel!' : ''));
+}
+
+// ---------------- Einzelspieler (?solo) ----------------
+function startSolo() {
+  const course = courseById('lang');
+  for (const w of course.warnings) console.warn('Kurs-Warnung:', w);
+  setupGame(course);
+  state.session = new LocalSession(state.world, course);
+  window.__game = { world: state.world, course, session: state.session };
+  startLoop();
+}
+
+// ---------------- Mehrspieler ----------------
+function startOnline() {
+  const lobby = $('lobby'); lobby.classList.remove('hidden');
+  let courses = [], colors = FALLBACK_COLORS, myColor = localStorage.getItem('ur-color') || FALLBACK_COLORS[Math.floor(Math.random() * 6)], joined = false, lobbyMsg = null, raceNo = 0;
+  $('nameIn').value = localStorage.getItem('ur-name') || '';
+  const token = sessionStorage.getItem('ur-token') || (Math.random().toString(36).slice(2) + Date.now().toString(36));
+  sessionStorage.setItem('ur-token', token);
+
+  const drawSwatches = () => {
+    for (const id of ['swatches', 'swatches2']) {
+      const box = $(id); box.innerHTML = '';
+      for (const c of colors) { const d = document.createElement('div'); d.className = 'sw' + (c === myColor ? ' sel' : ''); d.style.background = c; d.onclick = () => { myColor = c; localStorage.setItem('ur-color', c); drawSwatches(); if (joined) net.send({ t: 'profile', color: c }); }; box.appendChild(d); }
+    }
+  };
+  const drawLobby = () => {
+    if (!lobbyMsg) return;
+    $('cnt').textContent = lobbyMsg.players.length;
+    $('plist').innerHTML = lobbyMsg.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${p.name.replace(/[<>&]/g, '')}</li>`).join('');
+    const busy = lobbyMsg.phase !== 'lobby';
+    $('waitTitle').textContent = busy ? 'Ein Rennen läuft gerade' : 'Warte auf den Start';
+    $('waitInfo').textContent = busy ? 'Du fährst beim nächsten Rennen mit.' : `Strecke: ${courses.find(c => c.id === lobbyMsg.settings.course)?.label || lobbyMsg.settings.course} · ${lobbyMsg.settings.laps} Runden – die Lehrkraft startet, sobald alle da sind.`;
+  };
+  const showLobby = () => { lobby.classList.remove('hidden'); $('joinBox').classList.toggle('hidden', joined); $('waitBox').classList.toggle('hidden', !joined); };
+  drawSwatches();
+
+  const net = createNet(m => {
+    switch (m.t) {
+      case 'welcome':
+        state.myId = m.id; colors = m.colors; courses = m.courses; joined = true; if (!colors.includes(myColor)) myColor = colors[0];
+        drawSwatches(); $('nameIn2').value = $('nameIn').value; showLobby(); break;
+      case 'lobby': lobbyMsg = m; drawLobby(); break;
+      case 'start': onStart(m); break;
+      case 's': state.session?.onState(m); break;
+      case 'reset': state.session?.reset(m.x, m.y, m.h); break;
+      case 'results': onResults(m); break;
+      case 'tolobby': toLobby(); break;
+      case 'kicked': joined = false; sessionStorage.removeItem('ur-token'); $('joinErr').textContent = 'Du wurdest von der Lehrkraft entfernt.'; toLobby(); break;
+      case 'error': $('joinErr').textContent = m.msg; break;
+    }
+  }, st => {
+    $('conn').classList.toggle('hidden', st !== 'reconnecting');
+    if (st === 'open') { $('joinBtn').disabled = false; $('joinBtn').textContent = 'Los geht’s!'; if (joined) sendJoin(); }
+    if (st === 'failed') {
+      $('joinBtn').disabled = true; $('joinBtn').textContent = 'Kein Server erreichbar';
+      $('joinErr').innerHTML = 'Der Spielserver ist nicht erreichbar (evtl. startet er gerade – kurz warten und Seite neu laden). <a href="?solo" style="color:#ffd54f">Alleine fahren</a>';
+    }
+  });
+  const sendJoin = () => net.send({ t: 'join', name: $('nameIn').value.trim() || 'Fahrer', color: myColor, token });
+  $('joinBtn').onclick = () => { const n = $('nameIn').value.trim(); if (!n) { $('joinErr').textContent = 'Bitte einen Namen eingeben.'; return; } localStorage.setItem('ur-name', n); $('joinErr').textContent = ''; sendJoin(); };
+  $('nameIn').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
+  $('nameIn2').onchange = () => { const n = $('nameIn2').value.trim(); if (n) { localStorage.setItem('ur-name', n); net.send({ t: 'profile', name: n }); } };
+
+  function onStart(m) {
+    if (state.session && state.session.raceNo === m.no) return;           // erneute Verbindung während des Rennens
+    state.podium?.stop(); state.podium = null;
+    let course; try { course = courseById(m.course); } catch (e) { return fail('Strecke konnte nicht gebaut werden: ' + e.message); }
+    if (m.sig !== `${course.gates.length}:${Math.round(course.route.length)}`) return fail('Die Kartendaten dieses Geräts passen nicht zum Server. Bitte Seite neu laden (Karte: ' + state.source + ').');
+    setupGame(course); lobby.classList.add('hidden');
+    state.session = new NetSession(state.world, course, state.myId, m.players, m.countdown, m.laps, o => net.send(o));
+    state.session.raceNo = m.no;
+    window.__game = { world: state.world, course, session: state.session };
+    startLoop();
+  }
+  function onResults(m) {
+    state.podium?.stop();
+    state.podium = showPodium($('podium'), m, state.myId, '<p class="muted" style="text-align:center">Die Lehrkraft startet die nächste Runde.</p>');
+  }
+  function toLobby() {
+    state.podium?.stop(); state.podium = null; state.session = null; $('hud').innerHTML = ''; $('center').textContent = '';
+    $('help').classList.add('hidden'); showLobby();
+  }
 }
 boot().catch(e => { console.error(e); fail('Fehler beim Start:\n' + e.message); });

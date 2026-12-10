@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Ustinov-Rennen</title>
 <meta name="claude:search" content="Top-down 2D car racing game on a street map of a school neighbourhood in Monheim am Rhein. The player drives a red car around a marked lap circuit with checkpoints, arrows at junctions and barriers at dead ends, using keyboard or on-screen touch buttons. Also known as an arcade racer or map-based driving game.">
+<link rel="stylesheet" href="ui.css">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #8fbf7a; font-family: system-ui, "Segoe UI", Arial, sans-serif; color: #fff; }
   canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
@@ -43,9 +44,26 @@
 <div id="miniWrap" class="box"><canvas id="mini" width="440" height="440"></canvas></div>
 <div id="center"></div>
 <div id="demo" class="box hidden"></div>
-<div id="help" class="box">W/↑ Gas · S/↓ Bremse/Rückwärts · A D/← → Lenken · Leertaste Handbremse · R zurück zum Checkpoint · F2 Debug</div>
+<div id="help" class="box hidden">W/↑ Gas · S/↓ Bremse/Rückwärts · A D/← → Lenken · Leertaste Handbremse · R zurück zum Checkpoint · F2 Debug</div>
 <div id="err" class="box hidden"></div>
 <div id="src"></div>
+<div id="lobby" class="panel hidden"><div class="card">
+  <div id="joinBox">
+    <h1>🏎️ Ustinov-Rennen</h1><p>Gib deinen Namen ein und wähle eine Farbe.</p>
+    <h2>Dein Name</h2><input id="nameIn" type="text" maxlength="14" placeholder="Name" autocomplete="off" autocapitalize="words">
+    <h2>Deine Farbe</h2><div id="swatches" class="swatches"></div>
+    <button id="joinBtn" class="btn" disabled>Verbinde …</button>
+    <p id="joinErr" class="err"></p>
+  </div>
+  <div id="waitBox" class="hidden">
+    <h1 id="waitTitle">Warte auf den Start</h1><p id="waitInfo">Die Lehrkraft startet das Rennen, sobald alle da sind.</p>
+    <h2>Dein Name und Farbe</h2><input id="nameIn2" type="text" maxlength="14" autocomplete="off"><div id="swatches2" class="swatches" style="margin-top:10px"></div>
+    <h2>In der Lobby (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>
+    <p class="muted" style="margin-top:14px">Steuern: W A S D oder Pfeiltasten · Leertaste = Handbremse · R = zurück zum Checkpoint. Am Handy/iPad: Tasten auf dem Bildschirm.</p>
+  </div>
+</div></div>
+<div id="podium" class="panel hidden"></div>
+<div id="conn" class="box hidden" style="left:50%;top:14px;transform:translateX(-50%);z-index:40;background:rgba(190,60,20,.95)">Verbindung unterbrochen – verbinde neu …</div>
 <script type="module" src="src/client/main.mjs"></script>
 </body>
 </html>

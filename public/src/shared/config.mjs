@@ -33,6 +33,14 @@ export const COURSE = {
   countdown: 3
 };
 
+// Strecken zur Auswahl für den Lehrer (jeweils: Startstraße zuerst, dann die Straßen, die der Kurs durchfahren muss)
+export const COURSES = [
+  { id: 'kurz',   label: 'Kurz (ca. 0,9 km)',   streets: ['Falkenstraße', 'Rabenstraße'] },
+  { id: 'mittel', label: 'Mittel (ca. 1,3 km)', streets: ['Falkenstraße', 'Lerchenweg'] },
+  { id: 'lang',   label: 'Lang (ca. 2,5 km)',   streets: COURSE.streets }
+];
+export const courseConfig = id => { const c = COURSES.find(x => x.id === id) || COURSES[COURSES.length - 1]; return { ...COURSE, streets: c.streets }; };
+
 export const CAR = { length: 4.2, width: 1.9, circleR: 1.0, circleOffsets: [-1.4, 0, 1.4] };
 
 export const PHYS = {

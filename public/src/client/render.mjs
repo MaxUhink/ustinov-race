@@ -163,7 +163,8 @@ export function createRenderer(canvas, world, course) {
     ctx.textBaseline = 'alphabetic';
 
     // Autos
-    for (const c of session.race.cars.values()) drawCar(c, c.id === session.localId ? '#e53935' : '#1e88e5', c.id === session.localId ? '' : String(c.id), false);
+    for (const c of session.race.cars.values()) if (c !== session.me) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false);
+    drawCar(session.me, session.me.color || '#e53935', session.me.name ?? '', true);
 
     if (debug) drawDebug();
     return cam;

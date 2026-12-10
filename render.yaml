@@ -1,0 +1,12 @@
+# Render-Blueprint: Spielserver (Webseite + WebSocket) aus diesem Repository.
+services:
+  - type: web
+    name: ustinov-rennen
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: HOST_PASSWORD
+        sync: false        # wird beim Anlegen abgefragt: dein Lehrkraft-Passwort
