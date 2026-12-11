@@ -14,9 +14,10 @@
 </div></div>
 <div id="main" class="panel hidden" style="align-items:flex-start"><div class="card" style="width:min(720px,100%)">
   <h1>🏁 Rennleitung</h1>
-  <p class="muted">Schüler öffnen diesen Link:</p><div id="link" class="big"></div>
+  <div class="qrrow"><img id="qr" src="qr.svg" alt="QR-Code zum Spiel"><div><p class="muted">Schüler scannen den QR-Code oder öffnen:</p><div id="link" class="big"></div><p class="muted">Auch während eines Rennens möglich – Nachzügler starten hinten.</p></div></div>
   <div id="setup">
     <div class="row"><div><h2>Strecke</h2><select id="course"></select></div><div><h2>Runden</h2><input id="laps" type="number" min="1" max="20" value="3"></div></div>
+    <label class="chk"><input type="checkbox" id="grid"> Startaufstellung nach dem letzten Rennen (wer vorne lag, startet hinten)</label>
     <button id="startBtn" class="btn" disabled>Rennen starten</button>
     <p id="startInfo" class="muted"></p>
   </div>
@@ -26,17 +27,21 @@
     <button id="tvShow" class="btn grey">📺 Tafelansicht öffnen</button>
   </div>
   <h2>Spieler (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>
+  <div id="totBox" class="hidden"><h2>🏅 Gesamtwertung (<span id="totN">0</span> Rennen)</h2><div id="totList"></div>
+    <button id="totReset" class="btn small grey">Gesamtwertung zurücksetzen</button></div>
   <p id="err" class="err"></p>
 </div></div>
 <div id="tv" class="hidden">
   <canvas id="tvmap"></canvas>
   <div id="tvTop"><b id="tvTitle"></b><span id="tvInfo"></span><button id="fsBtn" class="btn small grey" title="Vollbild">⛶</button></div>
   <div id="tvList"></div>
+  <div id="tvQr"><img src="qr.svg" alt="QR-Code"><span>Mitfahren</span></div>
   <div id="tvCount" class="hidden"></div>
   <div id="tvBar">
     <button class="btn small fxb" data-fx="fast">⏩ Doppeltes Tempo (5 s)</button>
     <button class="btn small fxb" data-fx="slow">🐌 Halbes Tempo (3 s)</button>
     <button class="btn small fxb" data-fx="rockets">🚀 Raketen für alle</button>
+    <button class="btn small fxb" data-fx="bump">💥 Rempeln (3 s)</button>
     <button id="tvEnd" class="btn small red">⏹ Rennen beenden</button>
   </div>
 </div>
@@ -77,15 +82,21 @@ $('loginBtn').onclick = login; $('pw').onkeydown = e => { if (e.key === 'Enter')
 function draw() {
   const m = lobby, inLobby = m.phase === 'lobby';
   $('cnt').textContent = m.players.length;
-  $('plist').innerHTML = m.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${KINDS[p.kind]?.icon || ''} ${esc(p.name)}</span><button class="btn small red" data-k="${p.id}" title="Entfernen">✕</button></li>`).join('');
-  $('plist').querySelectorAll('button').forEach(b => b.onclick = () => net.send({ t: 'kick', id: +b.dataset.k }));
+  $('plist').innerHTML = m.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${KINDS[p.kind]?.icon || ''} ${esc(p.name)}</span><button class="btn small grey" data-r="${p.id}" title="Umbenennen">✏️</button><button class="btn small red" data-k="${p.id}" title="Entfernen">✕</button></li>`).join('');
+  $('plist').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const p = m.players.find(x => x.id === +b.dataset.k); if (confirm(`${p?.name || 'Spieler'} entfernen?`)) net.send({ t: 'kick', id: +b.dataset.k }); });
+  $('plist').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const p = m.players.find(x => x.id === +b.dataset.r); const n = prompt('Neuer Name (max. 14 Zeichen):', p?.name || ''); if (n && n.trim()) net.send({ t: 'rename', id: +b.dataset.r, name: n.trim() }); });
+  const tot = (m.total || []).filter(t => t.races > 0);
+  $('totBox').classList.toggle('hidden', !tot.length); $('totN').textContent = m.raceCount || 0;
+  $('totList').innerHTML = '<table class="board"><tr><th>#</th><th>Fahrer</th><th>Punkte</th><th>Siege</th><th>Rennen</th></tr>' + tot.map((t, i) => `<tr><td>${i + 1}.</td><td><span class="dot" style="display:inline-block;background:${t.color};vertical-align:middle"></span> ${KINDS[t.kind]?.icon || ''} ${esc(t.name)}</td><td><b>${t.points}</b></td><td>${t.wins}</td><td>${t.races}</td></tr>`).join('') + '</table>';
+  if (document.activeElement !== $('grid')) $('grid').checked = !!m.settings.grid;
   $('setup').classList.toggle('hidden', !inLobby); $('live').classList.toggle('hidden', inLobby);
   if (inLobby && document.activeElement !== $('laps')) { $('course').value = m.settings.course; $('laps').value = m.settings.laps; }
   $('startBtn').disabled = !m.players.length;
   $('startInfo').textContent = m.players.length ? `${m.players.length} Fahrer bereit.` : 'Noch niemand in der Lobby.';
 }
-const sendSetup = () => net.send({ t: 'setup', course: $('course').value, laps: +$('laps').value });
-$('course').onchange = sendSetup; $('laps').onchange = sendSetup;
+const sendSetup = () => net.send({ t: 'setup', course: $('course').value, laps: +$('laps').value, grid: $('grid').checked });
+$('course').onchange = sendSetup; $('laps').onchange = sendSetup; $('grid').onchange = sendSetup;
+$('totReset').onclick = () => { if (confirm('Gesamtwertung wirklich auf 0 zurücksetzen?')) net.send({ t: 'resetTotals' }); };
 $('startBtn').onclick = () => { sendSetup(); net.send({ t: 'start' }); };
 $('endBtn').onclick = () => { if (confirm('Rennen jetzt beenden? Wer noch nicht im Ziel ist, wird nach Fortschritt gewertet.')) net.send({ t: 'end' }); };
 function drawLive(m) {
@@ -135,7 +146,7 @@ function tvState(m) {
   const nb = (m.board || []).length; $('tvList').style.fontSize = `min(19px, 2.4vh, calc((100vh - 150px) / ${Math.max(nb, 1)} * .72))`;
   $('tvList').innerHTML = (m.board || []).map((b, i) => `<div class="tvrow" style="${b.on ? '' : 'opacity:.4'}"><span class="tvn">${i + 1}</span><span class="dot" style="background:${b.color}"></span><span class="tvname">${KINDS[b.kind]?.icon || ''} ${esc(b.name)}</span><span class="tvl">${b.fin ? '🏁' : (b.lap + 1) + '/' + laps}</span></div>`).join('');
 }
-let lastFrame = 0;
+let lastFrame = 0, bumpUntil = 0;
 function frame(ts) {
   if (!tvOn) return;
   requestAnimationFrame(frame);
@@ -151,7 +162,7 @@ function frame(ts) {
   const bw = t.bb[2] - t.bb[0], bh = t.bb[3] - t.bb[1], ppm = Math.min(usableW / bw, usableH / bh);
   const cx = (t.bb[0] + t.bb[2]) / 2, cy = (t.bb[1] + t.bb[3]) / 2;
   const view = { ppm, x: cx + (W / 2 - usableW / 2) / ppm, y: cy - (top + usableH / 2 - H / 2) / ppm, labelPx: Math.max(13, Math.min(22, H / 50)) };
-  const sess = { me: t.dummy, race: { cars: t.cars }, boxes: t.course.boxes, taken: new Set(liveM.bx || []), rockets: liveM.rk || [] };
+  const sess = { me: t.dummy, race: { cars: t.cars }, boxes: t.course.boxes, taken: new Set(liveM.bx || []), rockets: liveM.rk || [], bumpT: performance.now() < bumpUntil ? 1 : 0 };
   t.r.render(sess, null, view);
 }
 function hideTv() { tvOn = false; tvHidden = false; $('tv').classList.add('hidden'); if (authed) $('main').classList.remove('hidden'); if (!$('podium').classList.contains('hidden')) $('main').classList.add('hidden'); }
@@ -159,7 +170,7 @@ $('tvShow').onclick = () => { tvHidden = false; if (liveM) tvState(liveM); };
 $('tvEnd').onclick = $('endBtn').onclick;
 $('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); };
 document.querySelectorAll('.fxb').forEach(b => b.onclick = () => {
-  net.send({ t: 'fx', k: b.dataset.fx }); b.disabled = true; setTimeout(() => b.disabled = false, 6000);
+  net.send({ t: 'fx', k: b.dataset.fx }); if (b.dataset.fx === 'bump') bumpUntil = performance.now() + 3000; b.disabled = true; setTimeout(() => b.disabled = false, 6000);
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && tvOn) { tvHidden = true; tvOn = false; $('tv').classList.add('hidden'); $('main').classList.remove('hidden'); } });
 </script>

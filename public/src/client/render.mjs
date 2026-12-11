@@ -38,6 +38,8 @@ export function createRenderer(canvas, world, course) {
   const routePath = new Path2D();
   course.route.segs.forEach((s, i) => { if (i === 0) routePath.moveTo(s.ax, s.ay); routePath.lineTo(s.bx, s.by); });
   routePath.closePath();
+  const chevrons = [];
+  for (let s = 4; s < course.route.length; s += 9) { const q = course.route.pointAt(s); chevrons.push({ x: q.x, y: q.y, a: Math.atan2(q.ty, q.tx) }); }
 
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -79,6 +81,7 @@ export function createRenderer(canvas, world, course) {
     ctx.restore();
   }
 
+  const last = {};
   function render(session, hudInfo, view) {
     const dpr = resize(), car = session.me;
     // Kamera: folgt dem Auto, Zoom nimmt mit Tempo ab
@@ -96,6 +99,7 @@ export function createRenderer(canvas, world, course) {
     if (rot) { if (cam.rot === undefined) cam.rot = car.heading; let d = car.heading - cam.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.rot += d * 0.12; }
     cam.a = rot ? -Math.PI / 2 - cam.rot : 0;
     const py = rot ? H * 0.64 : H / 2;
+    last.k = k; last.W = W; last.py = py; last.dpr = dpr;
     let vx0, vx1, vy0, vy1;
     if (rot) { const R = Math.hypot(W, H) / k; vx0 = cam.x - R; vx1 = cam.x + R; vy0 = cam.y - R; vy1 = cam.y + R; }
     else { vx0 = cam.x - W / 2 / k; vx1 = cam.x + W / 2 / k; vy0 = cam.y - H / 2 / k; vy1 = cam.y + H / 2 / k; }
@@ -116,8 +120,17 @@ export function createRenderer(canvas, world, course) {
     for (const g of roadGroups) {
       ctx.strokeStyle = g.decor ? '#b3a898' : (ROAD_STYLE[g.kind] || ROAD_STYLE.default); ctx.lineWidth = g.width; ctx.stroke(g.path);
     }
-    // Haupt-Rundkurs: gestrichelte Mittellinie in Gelb
-    ctx.strokeStyle = 'rgba(255,213,79,.95)'; ctx.lineWidth = .5; ctx.setLineDash([3, 3]); ctx.lineCap = 'butt'; ctx.stroke(routePath); ctx.setLineDash([]); ctx.lineCap = 'round';
+    // Haupt-Rundkurs: durchgezogene Linie (Nebenstraßen/Sackgassen haben keine) + kleine Richtungs-Winkel
+    const lw = view ? Math.max(1.2, 3 / cam.ppm) : 1.1;
+    ctx.strokeStyle = 'rgba(40,30,0,.55)'; ctx.lineWidth = lw + .5; ctx.stroke(routePath);
+    ctx.strokeStyle = 'rgba(255,213,79,.95)'; ctx.lineWidth = lw; ctx.stroke(routePath);
+    if (!view) {
+      ctx.strokeStyle = 'rgba(60,40,0,.9)'; ctx.lineWidth = .35;
+      for (const c of chevrons) {
+        if (c.x < vx0 - 3 || c.x > vx1 + 3 || c.y < vy0 - 3 || c.y > vy1 + 3) continue;
+        ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a); ctx.beginPath(); ctx.moveTo(-.5, -.6); ctx.lineTo(.3, 0); ctx.lineTo(-.5, .6); ctx.stroke(); ctx.restore();
+      }
+    }
     for (const a of course.arrows) if (a.x > vx0 - 10 && a.x < vx1 + 10 && a.y > vy0 - 10 && a.y < vy1 + 10) arrow(a);
 
     // Checkpoints
@@ -204,6 +217,10 @@ export function createRenderer(canvas, world, course) {
       for (const r of session.rockets) { ctx.save(); ctx.translate(r[0], r[1]); ctx.rotate(r[2]); ctx.fillStyle = 'rgba(255,140,0,.85)'; ctx.beginPath(); ctx.moveTo(-1.2, -.5); ctx.lineTo(-3 - Math.random(), 0); ctx.lineTo(-1.2, .5); ctx.fill(); ctx.fillStyle = '#e0e0e0'; ctx.beginPath(); ctx.roundRect(-1.4, -.6, 2.8, 1.2, .5); ctx.fill(); ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(1.4, 0, .6, 0, 7); ctx.fill(); ctx.restore(); }
       ctx.textBaseline = 'alphabetic';
     }
+    if (session.bumpT > 0) {          // Lehrer-Effekt Rempeln: Ring um jedes Fahrzeug
+      ctx.strokeStyle = 'rgba(255,90,60,.85)'; ctx.lineWidth = .35;
+      for (const c of session.race.cars.values()) { ctx.beginPath(); ctx.arc(c.x, c.y, 2.1, 0, Math.PI * 2); ctx.stroke(); }
+    }
     if (view) {
       const sc = Math.max(1, 22 / (CAR.length * cam.ppm));       // Fahrzeuge vergrößert, damit man sie auf der Tafel erkennt
       for (const c of session.race.cars.values()) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false, sc, view.labelPx || 15);
@@ -223,7 +240,18 @@ export function createRenderer(canvas, world, course) {
     ctx.strokeStyle = 'rgba(0,200,255,.9)'; for (const o of world.obstacles) { if (o.kind === 'building' || o.kind === 'school') continue; ctx.beginPath(); o.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke(); }
   }
 
-  return { render, toggleDebug: () => (debug = !debug), cam };
+  // Bildschirm (CSS-Pixel) -> Welt (Meter), für Maus-/Finger-Steuerung
+  function screenToWorld(sx, sy) {
+    if (!last.k) return null;
+    const dx = (sx * last.dpr - last.W / 2) / last.k, dy = (sy * last.dpr - last.py) / last.k, c = Math.cos(-(cam.a || 0)), s = Math.sin(-(cam.a || 0));
+    return { x: cam.x + dx * c - dy * s, y: cam.y + dx * s + dy * c };
+  }
+  function worldToScreen(x, y) {
+    if (!last.k) return null;
+    const dx = x - cam.x, dy = y - cam.y, c = Math.cos(cam.a || 0), s = Math.sin(cam.a || 0);
+    return { x: (last.W / 2 + (dx * c - dy * s) * last.k) / last.dpr, y: (last.py + (dx * s + dy * c) * last.k) / last.dpr };
+  }
+  return { render, toggleDebug: () => (debug = !debug), cam, screenToWorld, worldToScreen, angle: () => cam.a || 0 };
 }
 
 function centroid(pts) { let x = 0, y = 0; for (const p of pts) { x += p[0]; y += p[1]; } return [x / pts.length, y / pts.length]; }

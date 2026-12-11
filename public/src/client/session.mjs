@@ -1,6 +1,4 @@
-// Spiel-Sitzung. Aktuell lokal (Einzelspieler). Für Multiplayer wird eine NetSession mit derselben Schnittstelle ergänzt:
-//   - sendet jeden Tick den Input per WebSocket an den Server (der dieselbe shared/sim.mjs autoritativ ausführt)
-//   - empfängt race.snapshot() und gleicht den lokalen Zustand ab (Vorhersage + Interpolation der anderen Autos)
+// Spiel-Sitzungen: LocalSession (Einzelspieler, ?solo) und NetSession (Mehrspieler) mit derselben Schnittstelle für main.mjs.
 import { Race } from '../shared/sim.mjs';
 
 export class LocalSession {
@@ -40,6 +38,7 @@ export class NetSession {
     const running = r.phase === 'running';
     this.acc = Math.min(this.acc + frameDt, 0.25);
     while (this.acc >= this.DT) { stepCar(this.me, running ? input : NO_INPUT, this.DT, this.world); this.acc -= this.DT; }
+    if (this.bumpT > 0) { this.bumpT -= frameDt; if (running && !this.me.finished) this.bump(); }
     for (const c of r.cars.values()) {          // andere Autos: zum letzten bekannten Stand (+ Bewegung) hinziehen
       if (c === this.me || c.tx === undefined) continue;
       const age = Math.min((now - c.tAt) / 1000, 0.4), k = Math.min(1, frameDt * 10);
@@ -84,8 +83,27 @@ export class NetSession {
       if (m.k === 'boost') me.boostT = m.d;
       else if (m.k === 'stun') me.stunT = m.d;
       else if (m.k === 'mass') { me.mul = m.mul; me.mulT = m.d; }
+      else if (m.k === 'bump') this.bumpT = m.d;
     }
     this.onFx && this.onFx(m);
+  }
+  bump() {              // Lehrer-Effekt Rempeln: das eigene Fahrzeug prallt von anderen ab (jeder Browser rechnet für sein Fahrzeug)
+    const me = this.me, R2 = 3.8;
+    for (const c of this.race.cars.values()) {
+      if (c === me || c.finished || c.tx === undefined) continue;
+      let dx = me.x - c.x, dy = me.y - c.y, d = Math.hypot(dx, dy);
+      if (d >= R2) continue;
+      if (d < 0.01) { dx = Math.cos(me.heading + 1.57); dy = Math.sin(me.heading + 1.57); d = 1; }
+      const nx = dx / d, ny = dy / d;
+      me.x += nx * (R2 - d); me.y += ny * (R2 - d);
+      const rel = (me.vx - (c.vx || 0)) * nx + (me.vy - (c.vy || 0)) * ny;     // < 0: aufeinander zu
+      if (rel < 0) { const j = -rel * 0.9 + 2; me.vx += nx * j; me.vy += ny * j; }
+      else { me.vx += nx * 2; me.vy += ny * 2; }
+    }
+  }
+  setInfo(p) {          // Name/Farbe/Fahrzeug eines Spielers (neu beigetreten oder umbenannt)
+    const old = this.info.get(p.id) || {}; const q = { ...old, ...p }; this.info.set(p.id, q);
+    const c = this.race.cars.get(p.id); if (c) { c.name = q.name; c.color = q.color; c.kind = q.kind; }
   }
   removeCar(id) { if (id !== this.localId) this.race.cars.delete(id); }
   reset(x, y, h) { const m = this.me; Object.assign(m, { x, y, heading: h, vx: 0, vy: 0, speed: 0, steer: 0 }); }

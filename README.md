@@ -4,20 +4,24 @@
 
 ## So läuft eine Stunde
 1. **Vorher:** `https://ustinov-rennen.onrender.com` einmal aufrufen (der kostenlose Server schläft nach Leerlauf und braucht ca. 1 min zum Aufwachen).
-2. **Lehrkraft (Tafel):** `/host.html` öffnen, Passwort eingeben, Strecke und Runden wählen.
-3. **Schüler:** öffnen die Hauptadresse, geben Namen, Farbe und Fahrzeug ein (Auto, Motorrad, Fahrrad, Pferd – nur Aussehen) und warten in der Lobby. Optionen: Steuerung tauschen, digitales Lenkrad, Karte dreht mit.
+2. **Lehrkraft (Tafel):** `/host.html` öffnen, Passwort eingeben, Strecke, Runden und ggf. Startaufstellung wählen. Der QR-Code führt die Schüler zum Spiel.
+3. **Schüler:** öffnen die Hauptadresse, geben Namen, Farbe und Fahrzeug ein (Auto, Motorrad, Fahrrad, Pferd – nur Aussehen) und warten in der Lobby. Optionen: Steuerungsart, Seiten tauschen, Karte dreht mit. Wer später kommt (oder den Browser geschlossen hat), steigt ins laufende Rennen ein – hinten bzw. mit seinem alten Fahrzeug.
 4. **Start:** Countdown 3-2-1. Die Tafel zeigt die ganze Strecke mit allen Fahrern live (⛶ = Vollbild, Esc = zurück zur Rennleitung).
-5. **Lehrer-Effekte während des Rennens:** ⏩ Doppeltes Tempo (5 s), 🐌 Halbes Tempo (3 s), 🚀 Raketen für alle, ⏹ Rennen beenden.
-6. **Ende:** wenn alle im Ziel sind, die Lehrkraft beendet, oder 120 s nach dem ersten Zieleinlauf (Nachzügler werden nach Fortschritt gewertet). Wer im Ziel ist, sieht die Übersicht. Danach Siegerehrung (Platz 3, 2, 1) auf allen Geräten, auf der Tafel mit Musik. „Neue Runde“ führt zurück zur Lobby.
+5. **Lehrer-Effekte während des Rennens:** ⏩ Doppeltes Tempo (5 s), 🐌 Halbes Tempo (3 s), 🚀 Raketen für alle, 💥 Rempeln (3 s: Fahrzeuge prallen voneinander ab), ⏹ Rennen beenden. In der Spielerliste: ✏️ umbenennen, ✕ entfernen.
+6. **Ende:** wenn alle im Ziel sind, die Lehrkraft beendet, oder 120 s nach dem ersten Zieleinlauf (Nachzügler werden nach Fortschritt gewertet). Wer im Ziel ist, sieht die Übersicht. Danach Siegerehrung (Platz 3, 2, 1) auf allen Geräten, auf der Tafel mit Musik, mit Rennergebnis, schnellster Runde und Gesamtwertung. „Neue Runde“ führt zurück zur Lobby.
+7. **Gesamtwertung:** Punkte 25-18-15-12-10-8-6-4-2, ab Platz 10 je 1 Punkt fürs Ankommen, nicht im Ziel 0. Zählt über alle Rennen, bis die Lehrkraft sie zurücksetzt (oder der Server neu startet). **Startaufstellung** (abschaltbar): Neue vorne, dann umgekehrte Reihenfolge des letzten Rennens.
 
 ## Strecken
 Kurz (~0,9 km) · Mittel (~1,3 km) · Lang (~2,5 km) · Kurvig: Ecken & Schikanen (~1,1 km) · Kurven-Marathon (~2 km).
 Definiert in `public/src/shared/config.mjs` (`COURSES`: Startstraße zuerst, dann die Straßen, die der Kurs befahren muss). Prüfen: `COURSE_ID=kurven npm run check` (ein Bot fährt Testrunden).
 Checkpoints müssen in Reihenfolge durchfahren werden; bis zu zwei verpasste Checkpoints werden verziehen, die Ziellinie nie. Abzweigende Nebenstraßen sind nach spätestens 60 m mit PUG-Hindernissen gesperrt.
 
-## Steuerung
-- **Tastatur:** W/↑ Gas · S/↓ Bremse, dann rückwärts · A D/← → Lenken · Leertaste Handbremse · E Item · R zurück zum letzten Checkpoint · M Ton.
-- **Handy/iPad:** Bildschirmtasten (◀ ▶ oder Lenkrad, GAS, BREMSE/ZURÜCK, Item-Knopf, ↺). Querformat empfohlen. Der Tastenzustand wird bei jeder Berührung aus allen aufliegenden Fingern neu berechnet: nichts bleibt hängen, kein Browser-Zoom im Spiel.
+## Steuerung (in der Lobby wählbar)
+- **PC, Pfeiltasten:** ↑ Gas · ↓ Bremse, dann rückwärts · ← → Lenken · Leertaste Item. Alle anderen Tasten haben keine Funktion. ↺-Knopf oben rechts: zurück zum letzten Checkpoint.
+- **PC, Maus:** Das Fahrzeug lenkt zum Mauszeiger · linke Taste Gas · rechte Taste Bremse/rückwärts · Mausrad-Klick Item (Pfeiltasten gehen zusätzlich).
+- **Handy/iPad:** Tasten (◀ ▶ + Gas/Bremse) · Pfeilblock wie auf der Tastatur + großer Item-Knopf · Lenkrad + Gas/Bremse · Finger (Fahrzeug fährt zum Finger, je weiter weg desto schneller; Finger kurz hinter dem Fahrzeug = rückwärts). „Seiten tauschen“ spiegelt die Anordnung. Querformat empfohlen.
+- Touch-Zustand wird bei jeder Berührung aus allen aufliegenden Fingern neu berechnet: nichts bleibt hängen, kein Browser-Zoom im Spiel.
+- **Strecke:** durchgezogene gelbe Linie mit kleinen Richtungswinkeln, ein kleiner Pfeil nach jeder Kreuzung; die Minikarte dreht sich mit und zeigt Richtungspfeile.
 
 ## Items und Ausgleich
 - Blasen am Fahrbahnrand: ⚡ Boost (3 s) · 🚀 Rakete (zielsuchend auf den nächsten Fahrer vor dir, 1 s betäubt; niemand vor dir = Item bleibt) · 🌑 Sonnenfinsternis (nur eine Box auf der Strecke, immer am selben Ort, 10 s Wartezeit; Bildschirm aller anderen 0,5 s schwarz). Es gilt nur das zuletzt eingesammelte Item.
@@ -32,7 +36,7 @@ public/index.html         Spieler · public/host.html  Lehrkraft (Rennleitung + 
 public/src/shared/        läuft im Browser und auf dem Server: Karte (world), Kurs (course), Physik/Runden (sim), Items, config
 public/src/client/        nur Browser: main, session (Netz-Sitzung), input (Tastatur/Touch/Lenkrad), render, podium, audio
 scripts/                  fetch-map (OSM holen), check-course (Bot-Test), make-demo-map
-test/                     npm test: Kollision, Raum mit 20 Spielern, Items, Lehrer-Effekte, Ausgleich, Rundenzählung
+test/                     npm test: Kollision, Raum mit 20 Spielern, Items, Lehrer-Effekte, Ausgleich, Rundenzählung, Gesamtwertung/Startaufstellung/Nachjoinen
 ```
 - Jeder Browser simuliert sein eigenes Fahrzeug und meldet ~20×/s die Position. Der Server prüft Sprünge, zählt Checkpoints/Runden und bestimmt die Platzierung. Fahrzeuge kollidieren nicht miteinander.
 - **Online (Render):** Blueprint `render.yaml`, Umgebungsvariable `HOST_PASSWORD` im Render-Dashboard setzen (ein schwer zu erratendes Passwort; nach 10 Fehlversuchen ist die Anmeldung 30 s gesperrt). Jeder Push auf `main` wird automatisch veröffentlicht.
@@ -41,6 +45,6 @@ test/                     npm test: Kollision, Raum mit 20 Spielern, Items, Lehr
 - `netcheck.html` prüft, ob WebSocket im Schulnetz funktioniert.
 
 ## Datenschutz und Rechte
-- Spielernamen liegen nur im Arbeitsspeicher des Servers (keine Datenbank, kein Speichern nach Neustart). Trotzdem besser Vornamen oder Spitznamen verwenden.
+- Spielernamen und Gesamtwertung liegen nur im Arbeitsspeicher des Servers (keine Datenbank; nach einem Neustart oder Einschlafen des Servers ist die Gesamtwertung weg). Im Browser wird nur eine zufällige Kennung gespeichert, damit man nach dem Schließen sein Fahrzeug zurückbekommt. Trotzdem besser Vornamen oder Spitznamen verwenden.
 - Logo: Peter-Ustinov-Gesamtschule. Porträtfoto: Nutzungsrecht vor der Veröffentlichung klären (Quelle/Lizenz). Zitate: echte Zitate von Sir Peter Ustinov, frei übersetzt (`public/src/client/ustinov.mjs`).
 - Kartendaten © OpenStreetMap-Mitwirkende (ODbL).

@@ -9,12 +9,13 @@
     "demo-map": "node scripts/make-demo-map.mjs",
     "check": "node scripts/check-course.mjs",
     "start": "node server.mjs",
-    "test": "node test/collision.mjs && node test/room.mjs && node test/items.mjs && node test/hostfx.mjs && node test/balance.mjs && node test/progress.mjs"
+    "test": "node test/collision.mjs && node test/room.mjs && node test/items.mjs && node test/hostfx.mjs && node test/balance.mjs && node test/progress.mjs && node test/totals.mjs"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
+    "qrcode": "^1.5.4",
     "ws": "^8.23.2"
   }
 }

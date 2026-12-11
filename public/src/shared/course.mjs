@@ -154,7 +154,7 @@ export function buildCourse(world, cfg = COURSE) {
     gates.push({ i: k, s: sNom, x: p.x, y: p.y, tx: p.tx, ty: p.ty, hw: p.hw, a: [p.x - nx * half, p.y - ny * half], b: [p.x + nx * half, p.y + ny * half] });
   }
 
-  // Richtungspfeile an Kreuzungen (Grad >= 3)
+  // Richtungspfeile an Kreuzungen (Grad >= 3): ein kleiner Pfeil in die neue Richtung (die durchgezogene Streckenlinie zeigt den Rest)
   const arrows = [];
   const degree = id => new Set(g.nodes.get(id).adj.map(a => a.to)).size;
   for (let i = 0; i < segs.length; i++) {
@@ -162,8 +162,8 @@ export function buildCourse(world, cfg = COURSE) {
     if (!id || degree(id) < 3) continue;
     const prevSeg = segs[(i - 1 + segs.length) % segs.length];
     const dOut = Math.min(sg.len * 0.5, sg.hw + 7), dIn = Math.min(prevSeg.len * 0.5, prevSeg.hw + 12);
-    arrows.push({ x: sg.ax + sg.tx * dOut, y: sg.ay + sg.ty * dOut, dx: sg.tx, dy: sg.ty, size: Math.min(4.5, Math.max(2.2, sg.hw * 0.9)) });
-    arrows.push({ x: sg.ax - prevSeg.tx * dIn, y: sg.ay - prevSeg.ty * dIn, dx: prevSeg.tx, dy: prevSeg.ty, size: Math.min(4, Math.max(2.0, prevSeg.hw * 0.8)) });
+    if (arrows.some(a => Math.hypot(a.x - sg.ax, a.y - sg.ay) < 25)) continue;      // dicht beieinander liegende Kreuzungen: nur ein Pfeil
+    arrows.push({ x: sg.ax + sg.tx * dOut, y: sg.ay + sg.ty * dOut, dx: sg.tx, dy: sg.ty, size: Math.min(2.6, Math.max(1.6, sg.hw * 0.5)) });
   }
 
   // Sackgassen: Nebenstraßen enden nach max. deadEndMax Metern (oder früher am Straßenende) mit einer Absperrung

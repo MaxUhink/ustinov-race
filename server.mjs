@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { buildWorld } from './public/src/shared/world.mjs';
 import { Room } from './server/room.mjs';
+import QRCode from 'qrcode';
 import { COURSES } from './public/src/shared/config.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
@@ -23,6 +24,14 @@ for (const { id } of COURSES) { try { room.courseFor(id); } catch (e) { console.
 const server = http.createServer((req, res) => {
   let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); return res.end(); }
   if (p === '/healthz') { res.writeHead(200); return res.end('ok'); }
+  if (p === '/qr.svg') {                     // QR-Code zur Spieleradresse (für Tafel und Lobby)
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost').replace(/[^\w.:-]/g, '');
+    const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0] === 'https' ? 'https' : 'http';
+    QRCode.toString(`${proto}://${host}/`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' })
+      .then(svg => { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache' }); res.end(svg); })
+      .catch(() => { res.writeHead(500); res.end(); });
+    return;
+  }
   if (p.endsWith('/')) p += 'index.html';
   const file = path.normalize(path.join(ROOT, p));
   if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end(); }

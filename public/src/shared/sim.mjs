@@ -80,8 +80,8 @@ export class Race {
     this.world = world; this.course = course; this.cars = new Map(); this.inputs = new Map();
     this.time = 0; this.phase = 'countdown'; this.countdown = course.countdown; this.laps = course.laps; this.finishCount = 0;
   }
-  addCar(id) {
-    const car = createCar(id, this.course.spawn(this.cars.size)); this.cars.set(id, car); return car;
+  addCar(id, slot = this.cars.size) {
+    const car = createCar(id, this.course.spawn(slot)); this.cars.set(id, car); return car;
   }
   removeCar(id) { this.cars.delete(id); this.inputs.delete(id); }
   setInput(id, input) { this.inputs.set(id, input); }

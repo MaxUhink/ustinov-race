@@ -33,12 +33,26 @@
   .tl { left: 14px; } .tr { left: calc(14px + min(20vw,100px) + 10px); }
   .tg { right: 14px; bottom: 100px; width: 22vw; max-width: 110px; height: 22vw; max-height: 110px; }
   .tb { right: 14px; bottom: 14px; width: 22vw; max-width: 110px; height: 14vw; max-height: 76px; font-size: 14px; }
-  .tres { top: 14px; right: 14px; width: 48px; height: 48px; }
+  .tres { top: 14px; right: 14px; width: 48px; height: 48px; display: none; cursor: pointer; } body:not(.touch) .tres { right: 174px; } body.ingame:not(.done) .tres { display: flex; }
+  /* Steuerungsarten: was nicht zur gewählten Art gehört, wird ausgeblendet */
+  .pu, .pd, .pl, .pr { display: none; }
+  body.touch.c-pad .tl, body.touch.c-pad .tr, body.touch.c-pad .tg, body.touch.c-pad .tb,
+  body.touch.c-wheel .tl, body.touch.c-wheel .tr, body.touch.c-finger .tl, body.touch.c-finger .tr, body.touch.c-finger .tg, body.touch.c-finger .tb { display: none; }
+  body.touch.c-pad .pu, body.touch.c-pad .pd, body.touch.c-pad .pl, body.touch.c-pad .pr { display: flex; }
+  .pu, .pd, .pl, .pr { --s: min(17vw, 84px); width: var(--s); height: var(--s); font-size: 26px; border-radius: 14px; }
+  .pd { right: calc(14px + var(--s) + 8px); bottom: 14px; } .pl { right: calc(14px + 2 * var(--s) + 16px); bottom: 14px; } .pr { right: 14px; bottom: 14px; }
+  .pu { right: calc(14px + var(--s) + 8px); bottom: calc(14px + var(--s) + 8px); }
+  body.touch.c-pad .item { left: 14px; right: auto; bottom: 14px; width: min(34vw, 260px); height: min(17vw, 84px); border-radius: 18px; font-size: 40px; }
+  body.touch.swap .pd { right: auto; left: calc(14px + var(--s) + 8px); } body.touch.swap .pl { right: auto; left: 14px; } body.touch.swap .pr { right: auto; left: calc(14px + 2 * var(--s) + 16px); }
+  body.touch.swap .pu { right: auto; left: calc(14px + var(--s) + 8px); }
+  body.touch.swap.c-pad .item { left: auto; right: 14px; }
+  body.touch.c-finger .item { right: 14px; bottom: 14px; }
+  body.touch .item small { display: none; } body.c-mouse .item small::after { content: ""; }
+  .sel { width: 100%; padding: 10px; border-radius: 10px; border: 0; font: 600 15px system-ui, Arial; background: #fff; color: #1b2a3d; }
   #wheel { position: fixed; z-index: 5; display: none; left: 14px; bottom: 14px; width: min(38vw, 200px); height: min(38vw, 200px); touch-action: none; user-select: none; -webkit-user-select: none; }
   #wheel svg { width: 100%; height: 100%; pointer-events: none; }
-  body.touch.wheel #wheel { display: block; } body.touch.wheel .tl, body.touch.wheel .tr { display: none; }
+  body.touch.c-wheel #wheel { display: block; }
   body.touch.swap #wheel { left: auto; right: 14px; }
-  body.touch.wheel .item { right: calc(14px + min(22vw,110px) + 12px); }
   .bal { font-size: 13px; font-weight: 800; margin-top: 2px; } .bal.up { color: #7dff9c; } .bal.down { color: #ffb36b; }
   body.touch #help { display: none; }
   body.touch #hud small { display: none; }
@@ -52,6 +66,7 @@
   body.touch.swap .tl { left: auto; right: calc(14px + min(20vw,100px) + 10px); } body.touch.swap .tr { left: auto; right: 14px; }
   body.touch.swap .tg, body.touch.swap .tb { right: auto; left: 14px; }
   body.touch.swap .item { right: auto; left: calc(14px + min(22vw,110px) + 12px); }
+  body.touch.swap.c-finger .item { left: 14px; }
   .item { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: 18px; width: 82px; height: 82px; border-radius: 50%; border: 4px solid #ffd54f; background: rgba(255,255,255,.9); color: #000; font-size: 40px; line-height: 1; cursor: pointer; touch-action: manipulation; box-shadow: 0 0 18px rgba(255,213,79,.7); display: none; }
   body.ingame .item { display: block; }
   .item small { display: block; font: 800 11px system-ui; color: #444; margin-top: 2px; }
@@ -78,7 +93,7 @@
 <div id="miniWrap" class="box"><canvas id="mini" width="440" height="440"></canvas></div>
 <div id="center"></div>
 <div id="demo" class="box hidden"></div>
-<div id="help" class="box hidden">W/↑ Gas · S/↓ Bremse/Rückwärts · A D/← → Lenken · Leertaste Handbremse · E Item · R zurück zum Checkpoint</div>
+<div id="help" class="box hidden"></div>
 <div id="err" class="box hidden"></div>
 <div id="src"></div>
 <div id="lobby" class="panel hidden"><div class="card">
@@ -90,8 +105,8 @@
     <h2>Dein Name</h2><input id="nameIn" type="text" maxlength="14" placeholder="Name" autocomplete="off" autocapitalize="words">
     <h2>Deine Farbe</h2><div id="swatches" class="swatches"></div>
     <h2>Dein Fahrzeug</h2><div id="kinds" class="kinds"></div>
-    <label class="chk"><input type="checkbox" id="swap"> Steuerung tauschen (Handy/iPad: Gas, Bremse, Item links – Lenken rechts)</label>
-    <label class="chk"><input type="checkbox" id="wheel1"> Digitales Lenkrad statt ◀ ▶ (Handy/iPad)</label>
+    <h2>Steuerung</h2><select id="ctrl1" class="sel"></select>
+    <label class="chk swapRow"><input type="checkbox" id="swap"> Seiten tauschen (Lenken rechts, Gas/Bremse/Item links)</label>
     <label class="chk"><input type="checkbox" id="rot1" checked> Karte dreht sich mit dem Fahrzeug</label>
     <button id="joinBtn" class="btn" disabled>Verbinde …</button>
     <p id="joinErr" class="err"></p>
@@ -100,17 +115,17 @@
     <h1 id="waitTitle">Warte auf den Start</h1><p id="waitInfo">Die Lehrkraft startet das Rennen, sobald alle da sind.</p>
     <h2>Dein Name und Farbe</h2><input id="nameIn2" type="text" maxlength="14" autocomplete="off"><div id="swatches2" class="swatches" style="margin-top:10px"></div>
     <div id="kinds2" class="kinds" style="margin-top:10px"></div>
-    <label class="chk"><input type="checkbox" id="swap2"> Steuerung tauschen (Handy/iPad: Gas, Bremse, Item links – Lenken rechts)</label>
-    <label class="chk"><input type="checkbox" id="wheel2"> Digitales Lenkrad statt ◀ ▶ (Handy/iPad)</label>
+    <h2>Steuerung</h2><select id="ctrl2" class="sel"></select>
+    <label class="chk swapRow"><input type="checkbox" id="swap2"> Seiten tauschen (Lenken rechts, Gas/Bremse/Item links)</label>
     <label class="chk"><input type="checkbox" id="rot2" checked> Karte dreht sich mit dem Fahrzeug</label>
     <h2>In der Lobby (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>
-    <p class="muted" style="margin-top:14px">Steuern: W A S D oder Pfeiltasten (S = Bremse, danach rückwärts) · Leertaste = Handbremse · R = zurück zum Checkpoint. Am Handy/iPad: Tasten auf dem Bildschirm.</p>
+    <p class="muted" style="margin-top:14px">PC: Pfeiltasten (↓ = Bremse, danach rückwärts) und Leertaste für das Item – oder Maus. ↺ oben rechts: zurück zum letzten Checkpoint.</p>
   </div>
 </div></div>
 <div id="podium" class="panel hidden"></div>
 <button id="snd" class="sndbtn" style="position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:25;font-size:22px;padding:4px 10px;border-radius:12px;border:0;background:rgba(0,0,0,.55);color:#fff;cursor:pointer">🔊</button>
 <div id="board" class="hidden"></div>
-<button id="itemBtn" class="item off" aria-label="Item einsetzen"><span id="itemIcon">·</span><small>E</small></button>
+<button id="itemBtn" class="item off" aria-label="Item einsetzen"><span id="itemIcon">·</span><small>Leertaste</small></button>
 <div id="toast" class="hidden"></div>
 <div id="rotHint">📱 Handy quer halten – dann siehst du mehr</div>
 <div id="dark" class="hidden"></div>

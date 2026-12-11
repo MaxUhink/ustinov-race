@@ -2,7 +2,7 @@ import { buildWorld } from '../shared/world.mjs';
 import { buildCourse } from '../shared/course.mjs';
 import { courseConfig } from '../shared/config.mjs';
 import { LocalSession, NetSession } from './session.mjs';
-import { createInput } from './input.mjs';
+import { createInput, aimToInput, isTouch } from './input.mjs';
 import { createRenderer } from './render.mjs';
 import { createMinimap } from './minimap.mjs';
 import { loadMap } from './mapsource.mjs';
@@ -31,18 +31,31 @@ async function boot() {
   if (note) { fail(note); setTimeout(() => $('err').classList.add('hidden'), 8000); }
   if (world.synthetic) { const d = $('demo'); d.textContent = 'DEMO-KARTE (synthetisch, keine echten OSM-Daten)'; d.classList.remove('hidden'); }
   $('src').textContent = 'Karte: ' + source;
-  state.readInput = createInput(code => {
-    if (code === 'KeyR') state.session?.respawn();
-    if (code === 'F2') state.renderer?.toggleDebug();
-    if (code === 'KeyM') toggleSound();
-    if (code === 'KeyE' || code === 'Enter') state.session?.useItem?.();
+  state.readInput = createInput(a => {         // Tastatur: nur Pfeiltasten + Leertaste (Item); ↺-Knopf für Zurücksetzen
+    if (a === 'respawn') state.session?.respawn();
+    if (a === 'item') state.session?.useItem?.();
   });
+  setupControls();
   window.__readInput = state.readInput;
   if (solo) startSolo(); else startOnline();
 }
 
+// ---- Steuerungsart (Lobby) ----
+const CTRL = {
+  touch: [['btn', 'Tasten: ◀ ▶ + Gas/Bremse'], ['pad', 'Pfeilblock wie Tastatur + großer Item-Knopf'], ['wheel', 'Lenkrad + Gas/Bremse'], ['finger', 'Finger: Fahrzeug fährt zum Finger']],
+  pc: [['keys', 'Pfeiltasten (Leertaste = Item)'], ['mouse', 'Maus: fährt zum Zeiger · links Gas · rechts Bremse · Mausrad-Klick Item']]
+};
+function setupControls() {
+  const kind = isTouch() ? 'touch' : 'pc', list = CTRL[kind], key = 'ur-ctrl-' + kind;
+  let cur = localStorage.getItem(key); if (!list.some(([v]) => v === cur)) cur = list[0][0];
+  const apply = v => { for (const [x] of [...CTRL.touch, ...CTRL.pc]) document.body.classList.remove('c-' + x); document.body.classList.add('c-' + v); cur = v; localStorage.setItem(key, v); for (const id of ['ctrl1', 'ctrl2']) $(id).value = v; };
+  for (const id of ['ctrl1', 'ctrl2']) { $(id).innerHTML = list.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); $(id).onchange = e => apply(e.target.value); }
+  apply(cur);
+  for (const el of document.querySelectorAll('.swapRow')) el.classList.toggle('hidden', kind !== 'touch');
+  $('help').innerHTML = kind === 'touch' ? '' : '↑ Gas · ↓ Bremse/Rückwärts · ← → Lenken · Leertaste Item · ↺-Knopf oben rechts: zurück zum Checkpoint';
+}
 function toggleSound() { const m = audio.toggle(); $('snd').textContent = m ? '🔇' : '🔊'; }
-$('snd').textContent = audio.muted ? '🔇' : '🔊'; $('snd').onclick = e => { toggleSound(); e.currentTarget.blur(); };   // blur: sonst schaltet die Leertaste (Handbremse) den Ton um
+$('snd').textContent = audio.muted ? '🔇' : '🔊'; $('snd').onclick = e => { toggleSound(); e.currentTarget.blur(); };   // blur: sonst löst die Leertaste den Knopf aus
 const snd = { cd: null, ph: null, lap: 0, fin: false };
 function sounds(race, car) {
   if (race.phase === 'countdown') { const n = Math.ceil(race.countdown); if (n !== snd.cd && n >= 1 && n <= 3) audio.countdown(); snd.cd = n; }
@@ -55,11 +68,12 @@ let toastT = null;
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.add('hidden'), 2200); }
 function onFx(m) {
   if (m.t === 'ev') {
-    if (m.k === 'pick') { audio.pick(); toast(`${ITEMS[m.item].icon} ${ITEMS[m.item].name}  –  mit E / Knopf einsetzen`); }
+    if (m.k === 'pick') { audio.pick(); toast(`${ITEMS[m.item].icon} ${ITEMS[m.item].name}  –  ${document.body.classList.contains('touch') ? 'Knopf drücken' : document.body.classList.contains('c-mouse') ? 'Mausrad klicken' : 'Leertaste drücken'}`); }
     else if (m.k === 'notarget') toast('🚀 Niemand vor dir!');
     else if (m.k === 'hit') { audio.hit(); toast(`🚀 Treffer bei ${m.who}!`); }
   } else if (m.t === 'fx') {
     if (m.k === 'boost') { audio.boost(); toast('⚡ Boost!'); }
+    else if (m.k === 'bump') { audio.hit(); toast('💥 Rempeln erlaubt – 3 Sekunden!'); }
     else if (m.k === 'mass') { m.mul > 1 ? audio.boost() : audio.dark(); toast(m.mul > 1 ? '⏩ Doppeltes Tempo – Lehrer-Effekt!' : '🐌 Halbes Tempo – Lehrer-Effekt!'); }
     else if (m.k === 'stun') { audio.hit(); toast(`💫 ${m.by} hat dich erwischt!`); }
     else if (m.k === 'eclipse') { audio.dark(); const d = $('dark'); d.classList.remove('hidden'); setTimeout(() => d.classList.add('hidden'), m.d * 1000); }
@@ -131,8 +145,13 @@ function tickGame(dt) {
   const s = state.session, race = s.race, car = s.me, course = state.course;
   const done = !!car.finished;       // im Ziel: Fahrzeug bleibt stehen, Anzeige wechselt auf die Tafelansicht
   document.body.classList.toggle('done', done);
-  s.update(dt, done ? { throttle: 0, brake: 1, steer: 0, handbrake: true } : state.readInput()); sounds(race, car); if (s.boxes) { updateItemUi(s); drawBoard(s); }
-  if (done) state.renderer.render(s, null, overviewView(course)); else { state.renderer.render(s); state.drawMini(car); }
+  let inp = state.readInput();
+  if (inp.aim && !done) {              // Maus-/Finger-Steuerung: Zielpunkt auf dem Bildschirm -> Lenkung und Gas
+    const w = state.renderer.screenToWorld(inp.aim.x, inp.aim.y), sc = state.renderer.worldToScreen(car.x, car.y);
+    if (w && sc) inp = aimToInput(car, w, Math.hypot(inp.aim.x - sc.x, inp.aim.y - sc.y), inp.aim, inp);
+  }
+  s.update(dt, done ? { throttle: 0, brake: 1, steer: 0, handbrake: true } : inp); sounds(race, car); if (s.boxes) { updateItemUi(s); drawBoard(s); }
+  if (done) state.renderer.render(s, null, overviewView(course)); else { state.renderer.render(s); state.drawMini(car, state.renderer.angle()); }
   const lapNow = Math.min(car.lap + 1, race.laps);
   const t = race.phase === 'running' ? race.time - car.lapStart : 0;
   const rank = s.rank ? `<div>Platz ${s.rank} / ${s.total}<small>${race.cars.size} Fahrer</small></div>` : '';
@@ -169,8 +188,9 @@ function startOnline() {
   let swapOn = localStorage.getItem('ur-swap') === '1'; document.body.classList.toggle('swap', swapOn);
   let courses = [], colors = FALLBACK_COLORS, myColor = localStorage.getItem('ur-color') || FALLBACK_COLORS[Math.floor(Math.random() * 6)], joined = false, lobbyMsg = null, raceNo = 0;
   $('nameIn').value = localStorage.getItem('ur-name') || '';
-  const token = sessionStorage.getItem('ur-token') || (Math.random().toString(36).slice(2) + Date.now().toString(36));
-  sessionStorage.setItem('ur-token', token);
+  // Token bleibt im Browser gespeichert: wer den Browser schließt und wiederkommt, bekommt sein Fahrzeug und seine Punkte zurück
+  let token = localStorage.getItem('ur-token') || sessionStorage.getItem('ur-token') || (Math.random().toString(36).slice(2) + Date.now().toString(36));
+  localStorage.setItem('ur-token', token);
 
   const drawSwatches = () => {
     for (const id of ['swatches', 'swatches2']) {
@@ -189,15 +209,15 @@ function startOnline() {
     const stored = localStorage.getItem(key), cur = inv ? stored !== '0' : stored === '1'; apply(cur);
     for (const id of ids) { $(id).checked = cur; $(id).onchange = e => { localStorage.setItem(key, e.target.checked ? '1' : '0'); for (const j of ids) $(j).checked = e.target.checked; apply(e.target.checked); }; }
   };
-  opt(['wheel1', 'wheel2'], 'ur-wheel', 'wheel'); opt(['rot1', 'rot2'], 'ur-rot', 'norot', true);
+  opt(['rot1', 'rot2'], 'ur-rot', 'norot', true);
   for (const id of ['swap', 'swap2']) { $(id).checked = swapOn; $(id).onchange = e => { swapOn = e.target.checked; localStorage.setItem('ur-swap', swapOn ? '1' : '0'); $('swap').checked = $('swap2').checked = swapOn; document.body.classList.toggle('swap', swapOn); }; }
   const drawLobby = () => {
     if (!lobbyMsg) return;
     $('cnt').textContent = lobbyMsg.players.length;
     $('plist').innerHTML = lobbyMsg.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${KINDS[p.kind]?.icon || ''} ${p.name.replace(/[<>&]/g, '')}</li>`).join('');
     const busy = lobbyMsg.phase !== 'lobby';
-    $('waitTitle').textContent = busy ? 'Ein Rennen läuft gerade' : 'Warte auf den Start';
-    $('waitInfo').textContent = busy ? 'Du fährst beim nächsten Rennen mit.' : `Strecke: ${courses.find(c => c.id === lobbyMsg.settings.course)?.label || lobbyMsg.settings.course} · ${lobbyMsg.settings.laps} Runden – die Lehrkraft startet, sobald alle da sind.`;
+    $('waitTitle').textContent = busy ? 'Siegerehrung läuft' : 'Warte auf den Start';
+    $('waitInfo').textContent = busy ? 'Gleich geht es mit dem nächsten Rennen weiter.' : `Strecke: ${courses.find(c => c.id === lobbyMsg.settings.course)?.label || lobbyMsg.settings.course} · ${lobbyMsg.settings.laps} Runden – die Lehrkraft startet, sobald alle da sind.`;
   };
   const showLobby = () => { lobby.classList.remove('hidden'); $('joinBox').classList.toggle('hidden', joined); $('waitBox').classList.toggle('hidden', !joined); };
   drawSwatches(); drawKinds();
@@ -214,7 +234,8 @@ function startOnline() {
       case 'fx': case 'ev': state.session?.onEvent(m); break;
       case 'results': onResults(m); break;
       case 'tolobby': toLobby(); break;
-      case 'kicked': joined = false; sessionStorage.removeItem('ur-token'); $('joinErr').textContent = 'Du wurdest von der Lehrkraft entfernt.'; toLobby(); break;
+      case 'pinfo': state.session?.setInfo?.(m.p); if (m.p.id === state.myId && m.p.name) { $('nameIn').value = $('nameIn2').value = m.p.name; localStorage.setItem('ur-name', m.p.name); } break;
+      case 'kicked': joined = false; token = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('ur-token', token); $('joinErr').textContent = 'Du wurdest von der Lehrkraft entfernt.'; toLobby(); break;
       case 'error': $('joinErr').textContent = m.msg; break;
     }
   }, st => {

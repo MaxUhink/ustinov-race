@@ -64,3 +64,14 @@
 #tvBar { position: absolute; left: 0; right: 0; bottom: 0; height: 60px; background: rgba(20,30,45,.88); display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 12px; flex-wrap: wrap; }
 #tvBar .btn { margin: 0; width: auto; } #tvBar .btn:disabled { opacity: .4; }
 #tv.hidden { display: none; }
+
+#podium .fast { margin: 10px 0 0; font-weight: 800; color: #ffd54f; text-align: center; }
+#podium h2 { margin: 0 0 4px; font-size: 18px; }
+
+.qrrow { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; } .qrrow img { width: 130px; height: 130px; background: #fff; border-radius: 10px; padding: 6px; flex: none; }
+#tvQr { position: absolute; left: 10px; bottom: 70px; background: #fff; border-radius: 10px; padding: 6px; text-align: center; color: #1b2a3d; font: 800 13px system-ui, Arial; }
+#tvQr img { display: block; width: min(16vh, 150px); height: min(16vh, 150px); }
+.plist li .btn.small { margin-left: 4px; }
+.hidden { display: none !important; }
+#main .plist { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); } .plist li .btn.small { flex: none; width: auto; padding: 4px 8px; }
+#tv { font-family: system-ui, "Segoe UI", Arial, sans-serif; }
