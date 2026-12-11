@@ -21,8 +21,10 @@ function collide(car, world) {
       const cx = car.x + fx * off, cy = car.y + fy * off;
       world.queryObstacles(cx - r, cy - r, cx + r, cy + r, o => {
         if (cx < o.bb[0] - r || cx > o.bb[2] + r || cy < o.bb[1] - r || cy > o.bb[3] + r) return;
+        if (o.kind === 'barrier' && car.open && car.open.has(o.bi)) return;      // von jemand anderem geöffnet: durchfahrbar
         const d = polyDistance(cx, cy, o.pts, _n);
         if (d >= r) return;
+        if (o.kind === 'barrier') car.touched = o.bi;
         const pen = r - d;
         car.x += _n.nx * pen; car.y += _n.ny * pen;
         const vn = car.vx * _n.nx + car.vy * _n.ny;

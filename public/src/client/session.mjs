@@ -30,7 +30,7 @@ export class NetSession {
     }
     this.me = this.race.cars.get(localId); this.mark = performance.now(); this.base = { countdown, time: 0 };
     this.me.tx = this.me.x; this.me.ty = this.me.y;
-    this.boxes = placeBoxes(course, world); this.taken = new Set(); this.rockets = []; this.item = null; this.useLock = 0; this.onFx = null;
+    this.boxes = placeBoxes(course, world); this.taken = new Set(); this.rockets = []; this.item = null; this.useLock = 0; this.onFx = null; this.openB = []; this.openSet = new Set(); this.limit = null;
   }
   update(frameDt, input) {
     const r = this.race, now = performance.now(), el = (now - this.mark) / 1000;
@@ -38,6 +38,10 @@ export class NetSession {
     const running = r.phase === 'running';
     this.acc = Math.min(this.acc + frameDt, 0.25);
     while (this.acc >= this.DT) { stepCar(this.me, running ? input : NO_INPUT, this.DT, this.world); this.acc -= this.DT; }
+    if (this.me.touched !== undefined) {         // Absperrung berührt -> Server öffnet sie 3 s für alle anderen
+      const i = this.me.touched; this.me.touched = undefined;
+      if (running && !this.me.finished && !this.openSet.has(i) && !(this.touchLock?.[i] > now)) { (this.touchLock ||= {})[i] = now + 3500; this.send({ t: 'bh', i }); }
+    }
     if (this.bumpT > 0) { this.bumpT -= frameDt; if (running && !this.me.finished) this.bump(); }
     for (const c of r.cars.values()) {          // andere Autos: zum letzten bekannten Stand (+ Bewegung) hinziehen
       if (c === this.me || c.tx === undefined) continue;
@@ -67,6 +71,9 @@ export class NetSession {
     }
     this.order = (m.cars || []).map(a => ({ id: a[0], fin: !!(a[6] & 4) }));
     this.taken = new Set(m.bx || []); this.rockets = m.rk || [];
+    this.openB = m.ob || []; this.openSet = new Set(this.openB.map(o => o[0]));
+    this.me.open = new Set(this.openB.filter(o => o[1] !== this.localId).map(o => o[0]));    // eigene Berührung öffnet nicht für einen selbst
+    this.limit = m.lim ?? null;
     if (m.me) {
       const me = this.me; this.rank = m.me.rank; this.item = m.me.item || null;
       me.bal = m.me.bal || 1; me.lap = m.me.lap; me.next = m.me.next; me.finished = m.me.fin; me.best = m.me.best; me.lapTimes = m.me.laps; me.lapStart = m.me.lapStart;

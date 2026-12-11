@@ -44,3 +44,22 @@ room.message(host, { t: 'lobby' }); room.disconnect(pl[0]);
 const back = conn(); room.message(back, { t: 'join', name: 'Anna', token: 'tk0' });
 ok(last(host, 'lobby').total.find(t => t.name === 'Anna')?.points === 43, 'Wiederkommen mit gleichem Token behält die Punkte');
 room.message(host, { t: 'resetTotals' }); ok(last(host, 'lobby').total.length === 0, 'Gesamtwertung zurücksetzen');
+// Absperrung berühren + Zeitlimit
+{
+  const room2 = new Room(() => buildWorld(map), { hostPassword: 'x' });
+  const c2 = () => { const c = { q: [], send: m => c.q.push(m), close() {} }; room2.connect(c); return c; };
+  const h2 = c2(); room2.message(h2, { t: 'host', pass: 'x' });
+  const ps = [0, 1, 2, 3].map(i => { const c = c2(); room2.message(c, { t: 'join', name: 'P' + i, token: 'z' + i }); return c; });
+  room2.message(h2, { t: 'setup', course: 'kurz', laps: 1 }); room2.message(h2, { t: 'start' }); room2.tick(4);
+  ok(room2.course.barriers.length <= 20, `Weniger Absperrungen auf „kurz“: ${room2.course.barriers.length} (vorher 76)`);
+  const b = room2.course.barriers[0], P0 = room2.players.get(last(ps[0], 'welcome').id);
+  P0.car.x = b.x; P0.car.y = b.y;
+  room2.message(ps[0], { t: 'bh', i: b.i }); room2.tick(0.07);
+  const s1 = last(ps[1], 's'); ok(s1.ob.some(o => o[0] === b.i && o[1] === P0.id), 'Berührte Absperrung ist für die anderen offen');
+  room2.tick(3.1); ok(!last(ps[1], 's').ob.length, 'Nach 3 s wieder geschlossen');
+  const n = room2.course.gates.length, pl2 = [...room2.players.values()];
+  ok(last(ps[1], 's').lim === null, 'Zeitlimit läuft noch nicht');
+  pl2[0].car.next = Math.ceil(n / 2) + 1; pl2[1].car.next = Math.ceil(n / 2) + 1; room2.tick(0.07);
+  const lim = last(ps[2], 's').lim; ok(lim >= 30 && lim <= 90, `Hälfte auf der zweiten Hälfte der letzten Runde: Zeitlimit ${lim} s`);
+  room2.tick(lim + 1); ok(room2.phase === 'finished', 'Nach Ablauf des Zeitlimits endet das Rennen automatisch');
+}

@@ -12,7 +12,8 @@ const NARROW = new Set(['pedestrian', 'footway', 'path', 'cycleway', 'bridleway'
 export const ROAD_WIDTH = Object.fromEntries(Object.entries(REAL_WIDTH).map(([k, v]) => [k, NARROW.has(k) ? v : v * ROAD_SCALE]));
 export const DEFAULT_ROAD_WIDTH = 5 * ROAD_SCALE;
 // Wege, die nicht befahrbar sind (werden nur dünn gezeichnet, nicht im Routing-Graph, keine Fahrbahn)
-export const NON_DRIVABLE = new Set(['steps', 'proposed', 'construction', 'elevator', 'corridor', 'platform', 'raceway']);
+// Fuß-/Rad-/Feldwege sind nur Deko (fahrbar wie Wiese, langsam) – dadurch braucht es dort keine Absperrungen
+export const NON_DRIVABLE = new Set(['footway', 'path', 'pedestrian', 'cycleway', 'bridleway', 'track', 'steps', 'proposed', 'construction', 'elevator', 'corridor', 'platform', 'raceway']);
 
 export const ROAD_STYLE = {   // Füllfarbe je highway-Tag (Rest: default)
   primary: '#6a6d73', secondary: '#6a6d73', tertiary: '#6a6d73', residential: '#6a6d73', unclassified: '#6a6d73',
@@ -30,7 +31,8 @@ export const COURSE = {
   gateSpacing: 110,       // Checkpoint-Abstand (m)
   gateExtra: 4,           // Checkpoint-Breite = Fahrbahn + 2*gateExtra
   deadEndMax: 60,         // Absperrung spätestens nach so vielen Metern abseits des Kurses
-  barrierMinOffset: 8,    // Absperrung mind. so weit von der Kreuzung entfernt
+  barrierMinOffset: 14,   // Absperrung mind. so weit von der Kreuzung entfernt (Platz zum Abbiegen)
+  deadEndOpen: 350,       // Nebenstraßen-Netz bis zu dieser Gesamtlänge ohne Rückweg zum Kurs = Sackgasse, bleibt offen
   routeMinWidth: 10,       // Rundkurs nur auf Straßen mit mind. so viel Breite (m); Fuß-/Radwege/Zufahrten bleiben Nebenstraßen
   mainSchoolName: /ustinov/i,
   laps: 3,

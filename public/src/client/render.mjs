@@ -182,7 +182,9 @@ export function createRenderer(canvas, world, course) {
     // Hindernisse am Straßenende: Reihe aus PUG-Farbkreisen (Kollisionsfläche = Platte, 4 m tief)
     for (const b of course.barriers) {
       if (b.x < vx0 - 10 || b.x > vx1 + 10 || b.y < vy0 - 10 || b.y > vy1 + 10) continue;
-      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.ty, b.tx) + Math.PI / 2);
+      const open = session.openSet?.has(b.i), mineOpen = open && !session.me.open?.has(b.i);
+      ctx.save(); if (open) ctx.globalAlpha = mineOpen ? 0.75 : 0.28 + 0.12 * Math.sin(performance.now() / 90);
+      ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.ty, b.tx) + Math.PI / 2);
       const L = b.halfLen * 2, T = 2.0;
       ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.strokeStyle = 'rgba(60,70,90,.8)'; ctx.lineWidth = .18; ctx.beginPath(); ctx.roundRect(-b.halfLen, -T, L, T * 2, 1.2); ctx.fill(); ctx.stroke();
       if (ready(imgRing)) { const n = Math.max(1, Math.round(L / (T * 2))), d = Math.min(L / n, T * 2.3); for (let i = 0; i < n; i++) ctx.drawImage(imgRing, -b.halfLen + (i + .5) * (L / n) - d / 2, -d / 2, d, d); }

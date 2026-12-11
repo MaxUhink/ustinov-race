@@ -69,6 +69,7 @@ export class Room {
       case 'p': return this.onPos(conn, m);
       case 'profile': return this.onProfile(conn, m);
       case 'use': return this.useItem(conn.player);
+      case 'bh': return this.barrierHit(conn.player, m.i);
     }
     if (this.hosts.has(conn)) this.onHostCmd(conn, m);
   }
@@ -171,7 +172,8 @@ export class Room {
     for (const [id, p] of this.players) if (!p.connected) this.players.delete(id);
     if (!this.players.size) return;
     let course; try { course = this.courseFor(this.settings.course); } catch (e) { return this.hosts.forEach(h => h.send({ t: 'error', msg: 'Strecke nicht baubar: ' + e.message })); }
-    this.course = course; this.world = course.world; this.boxes = placeBoxes(course, this.world); this.taken = new Map(); this.rockets = []; this.uid = 1;
+    this.course = course; this.world = course.world; this.boxes = placeBoxes(course, this.world); this.taken = new Map(); this.rockets = []; this.uid = 1; this.openB = new Map(); this.endAt = null;
+    this.limitS = Math.max(30, Math.min(90, Math.round(course.route.length / 1000 * 35)));   // Zeitlimit 30–90 s je nach Streckenlänge
     this.sig = `${this.courseSig(course)}:${this.boxes.length}`;
     this.race = new Race(this.world, course); this.race.laps = this.settings.laps; this.race.countdown = COUNTDOWN;
     this.results = null; this.firstFinishAt = null; this.raceNo++;
@@ -244,6 +246,13 @@ export class Room {
       r.h = Math.atan2(dy, dx); const st = Math.min(d, ITEM.rocketSpeed * dt); r.x += dx / d * st; r.y += dy / d * st;
     }
   }
+  barrierHit(p, i) {          // Idee aus der Klasse: wer eine Absperrung berührt, öffnet sie 3 s lang für alle ANDEREN
+    if (!p?.car || this.phase !== 'running' || p.car.finished) return;
+    const b = this.course.barriers[i | 0]; if (!b || this.openB.has(b.i)) return;
+    if (Math.hypot(b.x - p.car.x, b.y - p.car.y) > b.halfLen + 8) return;
+    this.openB.set(b.i, { until: this.race.time + 3, by: p.id });
+    p.conn?.send({ t: 'ev', k: 'opened' });
+  }
   reset(p) { p.conn?.send({ t: 'reset', x: r1(p.car.x), y: r1(p.car.y), h: r2(p.car.heading) }); }
 
   // ---- Takt (ca. 15 Hz) ----
@@ -254,12 +263,22 @@ export class Room {
       if (this.race.countdown <= 0) { this.phase = 'running'; this.race.phase = 'running'; this.race.time = 0; }
     } else if (this.phase === 'running') {
       this.race.time += dt; this.moveRockets(dt);
+      for (const [i, o] of this.openB) if (o.until <= this.race.time) this.openB.delete(i);
+      if (this.endAt === null && this.halfOnLastHalf()) { this.endAt = this.race.time + this.limitS; this.log(`Zeitlimit gestartet: ${this.limitS} s`); }
+      if (this.endAt !== null && this.race.time >= this.endAt) return this.finishRace(false);
       if (this.firstFinishAt !== null && this.race.time - this.firstFinishAt > FINISH_TIMEOUT) return this.finishRace(false);
       this.checkEnd();
     }
     if (this.phase === 'countdown' || this.phase === 'running') this.sendState();
   }
 
+  // Zeitlimit startet, sobald die Hälfte der Fahrer auf der zweiten Hälfte der letzten Runde (oder im Ziel) ist
+  halfOnLastHalf() {
+    const n = this.course.gates.length, need = (this.settings.laps - 1) * n + Math.ceil(n / 2);
+    const act = [...this.players.values()].filter(p => p.car && p.connected); if (!act.length) return false;
+    const done = act.filter(p => p.car.finished || p.car.lap * n + (p.car.next === 0 ? n : p.car.next) - 1 >= need).length;
+    return done >= Math.ceil(act.length / 2);
+  }
   standings() {   // Platzierung: erst Zieleinlauf, dann Fortschritt (Runde, Checkpoint, Abstand zum nächsten Checkpoint)
     const gs = this.course.gates;
     const list = [...this.players.values()].filter(p => p.car).map(p => {
@@ -274,7 +293,8 @@ export class Room {
     const order = this.standings(), rankOf = new Map(order.map((p, i) => [p.id, i + 1]));
     const T = this.race.time, cars = order.map(p => [p.id, r1(p.car.x), r1(p.car.y), r2(p.car.heading), r1(p.car.vx), r1(p.car.vy), (p.stunUntil > T ? 1 : 0) | (p.boostUntil > T ? 2 : 0) | (p.car.finished ? 4 : 0)]);
     const base = { t: 's', ph: this.phase, cd: r2(Math.max(0, this.race.countdown)), time: r2(this.race.time), cars, n: order.length,
-      bx: [...this.taken].filter(([, until]) => until > T).map(([id]) => id), rk: this.rockets.map(r => [r1(r.x), r1(r.y), r2(r.h)]) };
+      bx: [...this.taken].filter(([, until]) => until > T).map(([id]) => id), rk: this.rockets.map(r => [r1(r.x), r1(r.y), r2(r.h)]),
+      ob: [...this.openB].map(([i, o]) => [i, o.by]), lim: this.endAt === null ? null : Math.max(0, Math.ceil(this.endAt - T)) };
     const bal = new Map();
     if (this.phase === 'running' && this.race.time > 15) { const act = order.filter(p => p.connected && !p.car.finished), { slow, fast } = balanceCounts(act.length); act.forEach((p, i) => { if (i < slow) bal.set(p.id, 0.9); else if (i >= act.length - fast) bal.set(p.id, 1.3); }); }
     for (const p of this.players.values()) if (p.conn && p.car) {

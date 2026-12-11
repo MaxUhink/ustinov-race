@@ -171,14 +171,30 @@ export function buildCourse(world, cfg = COURSE) {
   const routeNodes = new Set(); for (const s of legs) { routeNodes.add(s.from); routeNodes.add(s.to); }
   const barriers = [], visited = new Set();
   const queue = [];
-  for (const id of routeNodes) for (const { edge, to } of g.nodes.get(id).adj) if (!routeEdges.has(edge.i)) queue.push({ edge, from: id, d: 0, fromRoute: true });
+  // Nur Nebenstraßen absperren, die irgendwohin führen (Rückkehr zum Kurs oder weiter weg). Reine Sackgassen bleiben offen –
+  // man kann dort ohnehin nur umdrehen. So gibt es deutlich weniger Hindernisse.
+  const leadsAway = (edge, from) => {
+    const seen = new Set([edge.i]), stack = [{ node: edge.a === from ? edge.b : edge.a, d: edge.len }];
+    let total = edge.len;
+    while (stack.length) {
+      const { node, d } = stack.pop();
+      if (routeNodes.has(node) && node !== from) return true;
+      for (const a of g.nodes.get(node).adj) {
+        if (seen.has(a.edge.i) || routeEdges.has(a.edge.i)) continue;
+        seen.add(a.edge.i); total += a.edge.len; if (total > cfg.deadEndOpen) return true;
+        stack.push({ node: a.to, d: d + a.edge.len });
+      }
+    }
+    return false;
+  };
+  for (const id of routeNodes) for (const { edge, to } of g.nodes.get(id).adj) if (!routeEdges.has(edge.i) && leadsAway(edge, id)) queue.push({ edge, from: id, d: 0, fromRoute: true });
   const placeBarrier = (edge, from, pos, why) => {
     const a = g.nodes.get(from), b = g.nodes.get(edge.a === from ? edge.b : edge.a);
     const t = Math.max(0, Math.min(1, pos / edge.len)), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
     if (barriers.some(o => Math.hypot(o.x - x, o.y - y) < 3)) return;
     const tx = (b.x - a.x) / edge.len, ty = (b.y - a.y) / edge.len, hl = edge.hw + 0.7, th = 2.0, nx = -ty, ny = tx;
     barriers.push({
-      x, y, tx, ty, halfLen: hl, why, name: edge.name,
+      i: barriers.length, x, y, tx, ty, halfLen: hl, why, name: edge.name,
       pts: [[x - nx * hl - tx * th, y - ny * hl - ty * th], [x + nx * hl - tx * th, y + ny * hl - ty * th], [x + nx * hl + tx * th, y + ny * hl + ty * th], [x - nx * hl + tx * th, y - ny * hl + ty * th]]
     });
   };
@@ -190,10 +206,10 @@ export function buildCourse(world, cfg = COURSE) {
     if (d + edge.len >= cfg.deadEndMax) { placeBarrier(edge, from, Math.max(minOff, cfg.deadEndMax - d), '60m'); continue; }
     if (routeNodes.has(to)) { placeBarrier(edge, from, edge.len / 2, 'Abkürzung'); continue; }
     const next = g.nodes.get(to).adj.filter(a => a.edge !== edge && !routeEdges.has(a.edge.i));
-    if (!next.length) { placeBarrier(edge, from, Math.max(minOff, edge.len - 1.2), 'Ende'); continue; }
+    if (!next.length) continue;                                  // Straßenende: keine Absperrung nötig
     for (const a of next) queue.push({ edge: a.edge, from: to, d: d + edge.len, fromRoute: false });
   }
-  for (const b of barriers) world.addObstacle({ pts: b.pts, kind: 'barrier' });
+  for (const b of barriers) world.addObstacle({ pts: b.pts, kind: 'barrier', bi: b.i });
 
   // Aufstellplätze hinter der Startlinie
   const spawn = i => {
