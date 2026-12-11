@@ -21,9 +21,10 @@ export function createInput(onAction) {
   addEventListener('keydown', e => {
     if (typing(e) || !has('ingame')) return;
     if (MAP[e.code]) { k[MAP[e.code]] = true; e.preventDefault(); }
-    else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) onAction('item'); }
+    else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) onAction(has('soccer') ? 'shootDown' : 'item'); }
+    else if (has('soccer') && /^Digit[123]$/.test(e.code)) { e.preventDefault(); if (!e.repeat) onAction('ab:' + ['boost', 'rocket', 'shield'][+e.code.slice(5) - 1]); }   // nur im Fußball: 1 Boost, 2 Rakete, 3 Schild
   });
-  addEventListener('keyup', e => { if (MAP[e.code]) { k[MAP[e.code]] = false; e.preventDefault(); } });
+  addEventListener('keyup', e => { if (MAP[e.code]) { k[MAP[e.code]] = false; e.preventDefault(); } if (e.code === 'Space' && has('soccer')) onAction('shootUp'); });
   let wheelTouch = null, aimTouch = null;
   const releaseAll = () => {
     for (const x in k) k[x] = false; for (const x of ['up', 'down', 'left', 'right']) t[x] = false; t.wheel = 0;
@@ -44,9 +45,9 @@ export function createInput(onAction) {
   addEventListener('mousedown', e => {
     if (!has('c-mouse') || !ingame() || onUi(e.target)) return;
     e.preventDefault(); aim.x = e.clientX; aim.y = e.clientY; aim.on = true;
-    if (e.button === 0) aim.gas = true; else if (e.button === 2) aim.brake = true; else if (e.button === 1) onAction('item');
+    if (e.button === 0) aim.gas = true; else if (e.button === 2) aim.brake = true; else if (e.button === 1) onAction(has('soccer') ? 'shootDown' : 'item');
   });
-  addEventListener('mouseup', e => { if (e.button === 0) aim.gas = false; else if (e.button === 2) aim.brake = false; });
+  addEventListener('mouseup', e => { if (e.button === 0) aim.gas = false; else if (e.button === 2) aim.brake = false; else if (e.button === 1 && has('soccer')) onAction('shootUp'); });
   addEventListener('contextmenu', e => { if (has('ingame')) e.preventDefault(); });
   addEventListener('auxclick', e => { if (has('ingame')) e.preventDefault(); });
 

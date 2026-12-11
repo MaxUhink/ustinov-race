@@ -72,6 +72,42 @@ export function createRenderer(canvas, world, course) {
     }
   }
 
+  // Ustinov-Stadion / Übungsplatz
+  function drawArena() {
+    const A = world.arena, hl = A.L / 2, hw = A.W / 2;
+    if (A.kind === 'soccer') {
+      for (let i = 0; i < A.L / 10; i++) { ctx.fillStyle = i % 2 ? '#5aa04a' : '#64ad53'; ctx.fillRect(-hl + i * 10, -hw, 10, A.W); }
+      ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = .35;
+      ctx.strokeRect(-hl, -hw, A.L, A.W); ctx.beginPath(); ctx.moveTo(0, -hw); ctx.lineTo(0, hw); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 9.15, 0, Math.PI * 2); ctx.stroke();
+      for (const s of [-1, 1]) { ctx.strokeRect(s < 0 ? -hl : hl - 16.5, -20, 16.5, 40); ctx.strokeRect(s < 0 ? -hl : hl - 5.5, -9.2, 5.5, 18.4); }
+      if (ready(imgRing)) { ctx.globalAlpha = .55; ctx.drawImage(imgRing, -8, -8, 16, 16); ctx.globalAlpha = 1; }
+      for (const s of [-1, 1]) {                       // Tore: links Rot verteidigt, rechts Blau
+        const x0 = s < 0 ? -hl - A.goalD : hl, g = A.goalW / 2;
+        ctx.fillStyle = s < 0 ? 'rgba(229,57,53,.35)' : 'rgba(30,136,229,.35)'; ctx.fillRect(x0, -g, A.goalD, A.goalW);
+        ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = .12;
+        for (let y = -g; y <= g; y += 1.2) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + A.goalD, y); ctx.stroke(); }
+        for (let x = x0; x <= x0 + A.goalD; x += 1.2) { ctx.beginPath(); ctx.moveTo(x, -g); ctx.lineTo(x, g); ctx.stroke(); }
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = .6; ctx.beginPath(); ctx.moveTo(s * hl, -g); ctx.lineTo(s * hl, g); ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = '#6d7178'; ctx.fillRect(-hl, -hw, A.L, A.W);
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = .3; ctx.setLineDash([2, 2]);
+      for (let x = -hl + 15; x < hl; x += 15) { ctx.beginPath(); ctx.moveTo(x, -hw); ctx.lineTo(x, hw); ctx.stroke(); }
+      ctx.setLineDash([]);
+      ctx.save(); ctx.font = 'bold 9px system-ui, Arial'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillText('ÜBUNGSPLATZ', 0, 40); ctx.restore();
+      if (ready(imgRing)) { ctx.globalAlpha = .35; ctx.drawImage(imgRing, -10, -10, 20, 20); ctx.globalAlpha = 1; }
+      for (const [x, y] of A.cones || []) { ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.arc(x, y, .75, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, .3, 0, 7); ctx.fill(); }
+    }
+    ctx.fillStyle = '#3b4048'; for (const o of world.obstacles) if (o.kind === 'wall') { ctx.beginPath(); o.pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = 'rgba(240,240,240,.9)'; for (const o of world.obstacles) if (o.kind === 'net') { ctx.beginPath(); o.pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.fill(); }
+  }
+  function drawBall(x, y) {
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(x + .35, y + .35, 1.3, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#222'; ctx.lineWidth = .15; ctx.beginPath(); ctx.arc(x, y, 1.3, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(x, y, .42, 0, 7); ctx.fill();
+    for (let k = 0; k < 5; k++) { const a = k * 1.2566; ctx.beginPath(); ctx.arc(x + Math.cos(a) * .95, y + Math.sin(a) * .95, .22, 0, 7); ctx.fill(); }
+  }
   function arrow(a) {
     ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(Math.atan2(a.dy, a.dx));
     const s = a.size;
@@ -108,6 +144,7 @@ export function createRenderer(canvas, world, course) {
     ctx.setTransform(k, 0, 0, k, W / 2, py); if (cam.a) ctx.rotate(cam.a); ctx.translate(-cam.x, -cam.y);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 
+    if (world.arena) drawArena();
     // Flächen
     ctx.fillStyle = COL.school; ctx.strokeStyle = COL.schoolEdge; ctx.lineWidth = .5; ctx.setLineDash([2, 1.5]);
     for (const p of areaPaths) { ctx.fill(p); ctx.stroke(p); }
@@ -216,7 +253,7 @@ export function createRenderer(canvas, world, course) {
         ctx.font = '2.5px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillStyle = '#000'; ctx.save(); ctx.translate(b.x, y); ctx.rotate(-cam.a); ctx.fillText(ITEMS[b.type].icon, 0, .15); ctx.restore();
       }
       ctx.font = '2.8px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-      for (const r of session.rockets) { ctx.save(); ctx.translate(r[0], r[1]); ctx.rotate(r[2]); ctx.fillStyle = 'rgba(255,140,0,.85)'; ctx.beginPath(); ctx.moveTo(-1.2, -.5); ctx.lineTo(-3 - Math.random(), 0); ctx.lineTo(-1.2, .5); ctx.fill(); ctx.fillStyle = '#e0e0e0'; ctx.beginPath(); ctx.roundRect(-1.4, -.6, 2.8, 1.2, .5); ctx.fill(); ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(1.4, 0, .6, 0, 7); ctx.fill(); ctx.restore(); }
+      for (const r of [...session.rockets, ...(session.srk || [])]) { ctx.save(); ctx.translate(r[0], r[1]); ctx.rotate(r[2]); ctx.fillStyle = 'rgba(255,140,0,.85)'; ctx.beginPath(); ctx.moveTo(-1.2, -.5); ctx.lineTo(-3 - Math.random(), 0); ctx.lineTo(-1.2, .5); ctx.fill(); ctx.fillStyle = '#e0e0e0'; ctx.beginPath(); ctx.roundRect(-1.4, -.6, 2.8, 1.2, .5); ctx.fill(); ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(1.4, 0, .6, 0, 7); ctx.fill(); ctx.restore(); }
       ctx.textBaseline = 'alphabetic';
     }
     for (const c of session.race.cars.values()) {          // Rammbock aktiv: goldener, pulsierender Schild
@@ -237,6 +274,7 @@ export function createRenderer(canvas, world, course) {
       drawCar(session.me, session.me.color || '#e53935', session.me.name ?? '', true);
     }
 
+    if (session.balls) for (const b of session.balls) { const q = session.ballPos(b); drawBall(q.x, q.y); }
     if (debug) drawDebug();
     return cam;
   }

@@ -16,10 +16,17 @@
   <h1>🏁 Rennleitung</h1>
   <div class="qrrow"><img id="qr" src="qr.svg" alt="QR-Code zum Spiel"><div><p class="muted">Schüler scannen den QR-Code oder öffnen:</p><div id="link" class="big"></div><p class="muted">Auch während eines Rennens möglich – Nachzügler starten hinten.</p></div></div>
   <div id="setup">
-    <div class="row"><div><h2>Strecke</h2><select id="course"></select></div><div><h2>Runden</h2><input id="laps" type="number" min="1" max="20" value="3"></div></div>
+    <h2>Modus</h2><select id="mode"><option value="race">🏁 Rennen</option><option value="soccer">⚽ Fußball im Ustinov-Stadion</option><option value="practice">🏟️ Übungsplatz (gemeinsam frei fahren)</option></select>
+    <div id="soccerSet" class="hidden">
+      <div class="row"><div><h2>Teams</h2><select id="teamMode"><option value="zufall">zufällig einteilen</option><option value="wahl">Kinder wählen selbst</option><option value="lehrer">Lehrkraft teilt ein</option></select></div>
+        <div><h2>Spielende</h2><select id="endType"><option value="zeit">nach Spielzeit (Minuten)</option><option value="tore">bei Torzahl</option></select></div>
+        <div><h2 id="endLbl">Minuten</h2><input id="endValue" type="number" min="1" max="15" value="3"></div></div>
+      <p class="muted">Tippe in der Spielerliste auf 🔴/🔵, um jemanden ins andere Team zu setzen. <button id="shuffle" class="btn small grey">🎲 neu mischen</button></p>
+    </div>
+    <div id="raceSet"><div class="row"><div><h2>Strecke</h2><select id="course"></select></div><div><h2>Runden</h2><input id="laps" type="number" min="1" max="20" value="3"></div></div>
     <div class="row"><div><h2>Hindernisse</h2><select id="obst"><option value="wenig">wenig</option><option value="mittel">mittel</option><option value="viel">viel</option></select></div>
       <div><h2>Items auf der Strecke</h2><select id="itm"><option value="wenig">wenig (50 %)</option><option value="mittel">mittel</option><option value="viel">viel (150 %)</option></select></div></div>
-    <label class="chk"><input type="checkbox" id="grid"> Startaufstellung nach dem letzten Rennen (wer vorne lag, startet hinten)</label>
+    <label class="chk"><input type="checkbox" id="grid"> Startaufstellung nach dem letzten Rennen (wer vorne lag, startet hinten)</label></div>
     <button id="startBtn" class="btn" disabled>Rennen starten</button>
     <p id="startInfo" class="muted"></p>
   </div>
@@ -47,6 +54,7 @@
     <button class="btn small fxb" data-fx="slow">🐌 Halbes Tempo (3 s)</button>
     <button class="btn small fxb" data-fx="rockets">🚀 Raketen für alle</button>
     <button class="btn small fxb" data-fx="bump">💥 Rempeln (3 s)</button>
+    <button class="btn small ballb" data-b="1">⚽ + Ball</button><button class="btn small ballb" data-b="-1">⚽ − Ball</button>
     <button id="tvEnd" class="btn small red">⏹ Rennen beenden</button>
   </div>
 </div>
@@ -62,6 +70,7 @@ import { buildCourse } from './src/shared/course.mjs';
 import { courseConfig } from './src/shared/config.mjs';
 import { placeBoxes } from './src/shared/items.mjs';
 import { createRenderer } from './src/client/render.mjs';
+import { buildArena } from './src/shared/arena.mjs';
 const audio = createAudio();
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -85,10 +94,18 @@ net = createNet(m => {
 }, st => { if (st === 'open' && $('pw').value && sessionStorage.getItem('ur-hostpw')) login(); if (st === 'failed') $('loginErr').textContent = 'Server nicht erreichbar.'; });
 $('loginBtn').onclick = login; $('pw').onkeydown = e => { if (e.key === 'Enter') login(); };
 function draw() {
-  const m = lobby, inLobby = m.phase === 'lobby';
+  const m = lobby, inLobby = m.phase === 'lobby', soccer = m.settings.mode === 'soccer';
   $('cnt').textContent = m.players.length;
-  $('plist').innerHTML = m.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${KINDS[p.kind]?.icon || ''} ${esc(p.name)}</span><button class="btn small grey" data-r="${p.id}" title="Umbenennen">✏️</button><button class="btn small red" data-k="${p.id}" title="Entfernen">✕</button></li>`).join('');
+  $('plist').innerHTML = m.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${KINDS[p.kind]?.icon || ''} ${esc(p.name)}</span>${soccer ? `<button class="btn small grey" data-tm="${p.id}" title="Team wechseln">${p.team === 'r' ? '🔴' : p.team === 'b' ? '🔵' : '⚪'}</button>` : ''}<button class="btn small grey" data-r="${p.id}" title="Umbenennen">✏️</button><button class="btn small red" data-k="${p.id}" title="Entfernen">✕</button></li>`).join('');
   $('plist').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const p = m.players.find(x => x.id === +b.dataset.k); if (confirm(`${p?.name || 'Spieler'} entfernen?`)) net.send({ t: 'kick', id: +b.dataset.k }); });
+  $('plist').querySelectorAll('[data-tm]').forEach(b => b.onclick = () => { const p = m.players.find(x => x.id === +b.dataset.tm); net.send({ t: 'setteam', id: p.id, team: p.team === 'r' ? 'b' : 'r' }); });
+  if (inLobby) {
+    const st = m.settings; $('mode').value = st.mode; $('soccerSet').classList.toggle('hidden', st.mode !== 'soccer'); $('raceSet').classList.toggle('hidden', st.mode !== 'race');
+    $('teamMode').value = st.teamMode; $('endType').value = st.endType; if (document.activeElement !== $('endValue')) $('endValue').value = st.endValue;
+    $('endLbl').textContent = st.endType === 'zeit' ? 'Minuten' : 'Tore'; $('startBtn').textContent = st.mode === 'soccer' ? 'Anpfiff!' : st.mode === 'practice' ? 'Übungsplatz öffnen' : 'Rennen starten';
+  }
+  document.querySelectorAll('.fxb[data-fx="rockets"]').forEach(b => b.classList.toggle('hidden', m.settings.mode !== 'race'));
+  document.querySelectorAll('.ballb').forEach(b => b.classList.toggle('hidden', m.settings.mode !== 'soccer'));
   $('plist').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const p = m.players.find(x => x.id === +b.dataset.r); const n = prompt('Neuer Name (max. 14 Zeichen):', p?.name || ''); if (n && n.trim()) net.send({ t: 'rename', id: +b.dataset.r, name: n.trim() }); });
   const tot = (m.total || []).filter(t => t.races > 0);
   $('totBox').classList.toggle('hidden', !tot.length); $('totN').textContent = m.raceCount || 0;
@@ -105,7 +122,11 @@ function draw() {
   $('startBtn').disabled = !m.players.length;
   $('startInfo').textContent = m.players.length ? `${m.players.length} Fahrer bereit.` : 'Noch niemand in der Lobby.';
 }
-const sendSetup = () => net.send({ t: 'setup', course: $('course').value, laps: +$('laps').value, grid: $('grid').checked, obstacles: $('obst').value, items: $('itm').value });
+const sendSetup = () => net.send({ t: 'setup', course: $('course').value, laps: +$('laps').value, grid: $('grid').checked, obstacles: $('obst').value, items: $('itm').value,
+  mode: $('mode').value, teamMode: $('teamMode').value, endType: $('endType').value, endValue: +$('endValue').value });
+for (const id of ['mode', 'teamMode', 'endType', 'endValue']) $(id).onchange = sendSetup;
+$('shuffle').onclick = () => net.send({ t: 'shuffle' });
+document.querySelectorAll('.ballb').forEach(b => b.onclick = () => net.send({ t: 'ball', d: +b.dataset.b }));
 $('obst').onchange = sendSetup; $('itm').onchange = sendSetup; $('sayAll').onclick = () => net.send({ t: 'say', all: true, ok: true });
 $('course').onchange = sendSetup; $('laps').onchange = sendSetup; $('grid').onchange = sendSetup;
 $('totReset').onclick = () => { if (confirm('Gesamtwertung wirklich auf 0 zurücksetzen?')) net.send({ t: 'resetTotals' }); };
@@ -121,26 +142,29 @@ function drawLive(m) {
 let mapData = null, built = new Map(), tv = null, liveM = null, tvOn = false, tvHidden = false;
 async function prepare() {
   if (!mapData) { try { mapData = (await loadMap(() => {})).map; } catch (e) { $('err').textContent = 'Karte nicht ladbar: ' + e.message; return; } }
-  const st = lobby?.settings, id = st && `${st.course}:${st.obstacles}:${st.items}`; if (!st || built.has(id) || !mapData) return;
+  const st = lobby?.settings, id = st && tvKey(st); if (!st || built.has(id) || (!mapData && st.mode === 'race')) return;
   built.set(id, null);
   setTimeout(() => {
+    if (st.mode !== 'race') { const { world, course } = buildArena(st.mode); course.world = world; course.boxes = placeBoxes(course, world); built.set(id, course); return; }
     try { const world = buildWorld(mapData), course = buildCourse(world, { ...courseConfig(st.course), obstacles: st.obstacles }); course.world = world; course.boxes = placeBoxes(course, world, st.items); built.set(id, course); }
     catch (e) { built.delete(id); $('err').textContent = 'Strecke nicht baubar: ' + e.message; }
   }, 30);
 }
+const tvKey = st => st.mode === 'race' ? `${st.course}:${st.obstacles}:${st.items}` : 'arena:' + st.mode;
 function getTv() {
-  const st = lobby?.settings, id = st && `${st.course}:${st.obstacles}:${st.items}`, course = built.get(id);
+  const st = lobby?.settings, id = st && tvKey(st), course = built.get(id);
   if (!course) return null;
   if (!tv || tv.id !== id) {
     const r = createRenderer($('tvmap'), course.world, course);
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const sg of course.route.segs) for (const [x, y] of [[sg.ax, sg.ay], [sg.bx, sg.by]]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    tv = { id, course, r, bb: [x0 - 45, y0 - 45, x1 + 45, y1 + 45], cars: new Map(), dummy: { x: 0, y: 0, vx: 0, vy: 0, heading: 0, next: -1, slip: 0, onRoad: false } };
+    tv = { id, course, r, bb: course.bb || [x0 - 45, y0 - 45, x1 + 45, y1 + 45], cars: new Map(), dummy: { x: 0, y: 0, vx: 0, vy: 0, heading: 0, next: -1, slip: 0, onRoad: false } };
   }
   return tv;
 }
+let liveAt = 0;
 function tvState(m) {
-  liveM = m;
+  liveM = m; liveAt = performance.now();
   if (tvHidden && m.ph !== 'countdown') return;
   if (!tvOn) { tvOn = true; $('tv').classList.remove('hidden'); $('main').classList.add('hidden'); requestAnimationFrame(frame); }
   const t = getTv(); if (!t) return;
@@ -152,6 +176,16 @@ function tvState(m) {
     if (Math.hypot(c.tx - c.x, c.ty - c.y) > 25) { c.x = c.tx; c.y = c.ty; c.heading = c.th; }
   }
   const laps = lobby?.settings?.laps || 1;
+  const mode = lobby?.settings?.mode || 'race';
+  if (mode !== 'race') {
+    const sc = m.score || { r: 0, b: 0 };
+    $('tvTitle').innerHTML = mode === 'soccer' ? `⚽ <span style="color:#ff6b66">Rot ${sc.r}</span> : <span style="color:#64b5f6">${sc.b} Blau</span>` : '🏟️ Übungsplatz';
+    $('tvInfo').textContent = m.ph === 'countdown' ? ' · gleich geht’s los' : mode === 'soccer' ? (m.golden ? ' · GOLDEN GOAL' : m.left != null ? ` · noch ${Math.floor(m.left / 60)}:${String(m.left % 60).padStart(2, '0')}` : ` · bis ${lobby.settings.endValue} Tore`) + ` · ${(m.balls || []).length} ${(m.balls || []).length === 1 ? 'Ball' : 'Bälle'}` : ` · ${fmtTime(m.time)}`;
+    const cd = $('tvCount'); cd.classList.toggle('hidden', m.ph !== 'countdown'); if (m.ph === 'countdown') cd.textContent = Math.max(1, Math.ceil(m.cd));
+    const grp = tm => (m.board || []).filter(b => (b.team || null) === tm).map(b => `<div class="tvrow"><span class="dot" style="background:${b.color}"></span><span class="tvname">${KINDS[b.kind]?.icon || ''} ${esc(b.name)}</span></div>`).join('');
+    $('tvList').innerHTML = mode === 'soccer' ? `<div class="tvrow" style="color:#ff6b66">Team Rot</div>${grp('r')}<div class="tvrow" style="color:#64b5f6;margin-top:6px">Team Blau</div>${grp('b')}` : grp(null);
+    return;
+  }
   $('tvTitle').textContent = '🏁 Ustinov-Rennen';
   $('tvInfo').textContent = m.ph === 'countdown' ? ' · Start gleich' : ` · ${fmtTime(m.time)} · ${laps} Runden${m.lim != null ? ` · ⏱️ Rennende in ${m.lim} s` : ''}`;
   const cd = $('tvCount'); cd.classList.toggle('hidden', m.ph !== 'countdown'); if (m.ph === 'countdown') cd.textContent = Math.max(1, Math.ceil(m.cd));
@@ -175,7 +209,9 @@ function frame(ts) {
   const cx = (t.bb[0] + t.bb[2]) / 2, cy = (t.bb[1] + t.bb[3]) / 2;
   const view = { ppm, x: cx + (W / 2 - usableW / 2) / ppm, y: cy - (top + usableH / 2 - H / 2) / ppm, labelPx: Math.max(13, Math.min(22, H / 50)) };
   t.dummy.open = new Set((liveM.ob || []).map(o => o[0]));
-  const sess = { me: t.dummy, race: { cars: t.cars }, boxes: t.course.boxes, taken: new Set(liveM.bx || []), rockets: liveM.rk || [], openSet: new Set((liveM.ob || []).map(o => o[0])), bumpT: performance.now() < bumpUntil ? 1 : 0 };
+  const balls = (liveM.balls || []).map(a => ({ id: a[0], x: a[1] + a[3] * Math.min((performance.now() - liveAt) / 1000, .3), y: a[2] + a[4] * Math.min((performance.now() - liveAt) / 1000, .3), carrier: a[5] }));
+  const sess = { me: t.dummy, race: { cars: t.cars }, boxes: t.course.boxes, taken: new Set(liveM.bx || []), rockets: liveM.rk || [], srk: liveM.srk || [], balls,
+    ballPos: b => { const c = b.carrier && t.cars.get(b.carrier); return c ? { x: c.x + Math.cos(c.heading) * 2.9, y: c.y + Math.sin(c.heading) * 2.9 } : b; }, openSet: new Set((liveM.ob || []).map(o => o[0])), bumpT: performance.now() < bumpUntil ? 1 : 0 };
   t.r.render(sess, null, view);
 }
 function hideTv() { tvOn = false; tvHidden = false; $('tv').classList.add('hidden'); if (authed) $('main').classList.remove('hidden'); if (!$('podium').classList.contains('hidden')) $('main').classList.add('hidden'); }

@@ -11,6 +11,16 @@
 6. **Ende:** wenn alle im Ziel sind, die Lehrkraft beendet, oder automatisch per **Zeitlimit**: Sobald die Hälfte der Fahrer auf der zweiten Hälfte der letzten Runde (oder im Ziel) ist, läuft ein Countdown von 30–90 s (je nach Streckenlänge: ca. 35 s pro km), sichtbar bei allen und auf der Tafel. Spätestens 120 s nach dem ersten Zieleinlauf ist ebenfalls Schluss. Nachzügler werden nach Fortschritt gewertet. Wer im Ziel ist, sieht die Übersicht. Danach Siegerehrung (Platz 3, 2, 1) auf allen Geräten, auf der Tafel mit Musik, mit Rennergebnis, schnellster Runde und Gesamtwertung. „Neue Runde“ führt zurück zur Lobby.
 7. **Gesamtwertung:** Punkte 25-18-15-12-10-8-6-4-2, ab Platz 10 je 1 Punkt fürs Ankommen, nicht im Ziel 0. Zählt über alle Rennen, bis die Lehrkraft sie zurücksetzt (oder der Server neu startet). **Startaufstellung** (abschaltbar): Neue vorne, dann umgekehrte Reihenfolge des letzten Rennens.
 
+## Modi (Rennleitung → Modus)
+- **🏁 Rennen** – wie oben beschrieben.
+- **⚽ Fußball im Ustinov-Stadion** (110 × 68 m, PUG-Logo im Mittelkreis): Team Rot (links) gegen Team Blau (rechts), Fahrzeuge in Teamfarbe.
+  - Teams: zufällig · Kinder wählen selbst (danach fest; ein Team höchstens 1 Spieler mehr) · Lehrkraft teilt ein. Die Lehrkraft kann jederzeit umsetzen (🔴/🔵) oder neu mischen. Kinder können einem Spieler aus dem anderen Team einen Tausch anbieten – getauscht wird nur, wenn er zustimmt.
+  - Spielende: nach Spielzeit (Minuten) oder bei Torzahl. Unentschieden nach Ablauf → Golden Goal.
+  - Ball: Berühren = Ball nehmen (klebt vor dem Fahrzeug, Ballträger 10 % langsamer). Schuss in Fahrtrichtung, Stärke durch Halten (PC: Leertaste, Maus: Mausrad, Touch: ⚽-Knopf; voll nach 1,2 s). 2 s Kontakt mit dem Ballträger = Ball erobert.
+  - Fähigkeiten (alle haben sie, mit Abklingzeit; PC zusätzlich Tasten 1/2/3): ⚡ Boost 3 s (8 s) · 🚀 Rakete fliegt geradeaus, trifft nur Gegner, 1 s Schleudern, Ballträger verliert den Ball (10 s) · 🛡️ Schild 3 s: Gegner werden weggeschubst, Berühren des Ballträgers erobert sofort den Ball, als Ballträger immun gegen Ballverlust und Raketen (12 s).
+  - Mitspieler berühren sich nicht, Gegner prallen leicht ab. Lehrkraft: ⚽ + / − Ball (Meldung an alle); nach jedem Tor wieder genau ein Ball.
+- **🏟️ Übungsplatz** – gemeinsam frei fahren, alle Item-Sorten (erscheinen nach 2 s wieder), Pylonen-Slalom und drei Übungsautos als Ziele. Beenden führt direkt zurück zur Lobby. Zusätzlich kann jedes Kind in der Lobby „Solange üben“ wählen (nur im eigenen Browser) – beim Start geht es automatisch ins Spiel.
+
 ## Strecken
 Kurz (~0,9 km) · Mittel (~1,3 km) · Lang (~2,5 km) · Kurvig: Ecken & Schikanen (~1,1 km) · Kurven-Marathon (~2 km).
 Definiert in `public/src/shared/config.mjs` (`COURSES`: Startstraße zuerst, dann die Straßen, die der Kurs befahren muss). Prüfen: `COURSE_ID=kurven npm run check` (ein Bot fährt Testrunden).

@@ -4,6 +4,7 @@ export const fmtTime = s => s == null ? '–' : `${Math.floor(s / 60)}:${(s % 60
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function showPodium(root, res, myId, extra = '', onReveal = () => {}) {
+  if (res.soccer) return soccerPodium(root, res, extra, onReveal);
   const fin = res.list.filter(e => e.finished), top = fin.slice(0, 3);
   const byPlace = [null, top[0], top[1], top[2]];
   const step = p => { const e = byPlace[p]; return `<div class="step p${p}${e ? '' : ' empty'}" data-p="${p}"><div class="who">${e ? `<div class="name">${esc(e.name)}</div><div class="kind" style="background:${e.color}">${KINDS[e.kind]?.icon || '🚗'}</div><div class="time">${fmtTime(e.time)}</div>${e.say ? `<div class="say">„${esc(e.say)}“</div>` : ''}` : ''}</div><div class="block">${p}</div></div>`; };
@@ -32,4 +33,18 @@ function confetti() {
     d.style.left = Math.random() * 100 + 'vw'; d.style.background = cols[i % cols.length]; d.style.animationDuration = 2.5 + Math.random() * 3 + 's'; d.style.animationDelay = Math.random() * 1.2 + 's';
     d.style.transform = `rotate(${Math.random() * 360}deg)`; document.body.appendChild(d); setTimeout(() => d.remove(), 8000);
   }
+}
+
+// Fußball: Siegerteam, Endstand, Torschützen
+function soccerPodium(root, res, extra, onReveal) {
+  const N = { r: 'Rot', b: 'Blau' }, w = res.winner, s = res.score;
+  const scorers = (res.scorers || []).map(e => `<tr><td><span class="dot" style="display:inline-block;background:${e.team === 'r' ? '#e53935' : '#1e88e5'};vertical-align:middle"></span> ${KINDS[e.kind]?.icon || ''} ${esc(e.name)}</td><td><b>${e.goals}</b> ⚽</td></tr>`).join('');
+  const team = t => (res.teams?.[t] || []).map(esc).join(', ');
+  root.innerHTML = `<h1>${w ? `🏆 Team ${N[w]} gewinnt!` : '🤝 Unentschieden'}</h1>
+    <div class="soccerScore"><b class="r">${s.r}</b><span>:</span><b class="b">${s.b}</b></div>
+    <div class="rest card show" style="margin-top:14px">${scorers ? `<h2>⚽ Torschützen</h2><table class="board">${scorers}</table>` : '<p class="muted">Keine Tore gefallen.</p>'}
+    <p class="muted" style="margin-top:10px"><b style="color:#ff6b66">Rot:</b> ${team('r')}<br><b style="color:#64b5f6">Blau:</b> ${team('b')}</p>${extra}</div>`;
+  root.classList.remove('hidden');
+  const t = setTimeout(() => { onReveal(1); if (w) confetti(); }, 600);
+  return { stop() { clearTimeout(t); document.querySelectorAll('.confetti').forEach(n => n.remove()); root.classList.add('hidden'); root.innerHTML = ''; } };
 }

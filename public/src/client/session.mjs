@@ -18,17 +18,20 @@ export class LocalSession {
 // Mehrspieler-Sitzung. Das eigene Auto wird lokal simuliert (direkte Steuerung, keine Verzögerung), die Position geht ~20x/s an den
 // Server. Der Server zählt Checkpoints/Runden/Platzierung und liefert die Positionen der anderen (werden hier weich nachgeführt).
 import { stepCar, createCar, NO_INPUT } from '../shared/sim.mjs';
-import { placeBoxes } from '../shared/items.mjs';
+import { placeBoxes, ITEM } from '../shared/items.mjs';
+import { arenaBoxes, dummyPose } from '../shared/arena.mjs';
+import { ITEM_KEYS } from '../shared/items.mjs';
 
 export class NetSession {
-  constructor(world, course, localId, players, countdown, laps, send) {
+  constructor(world, course, localId, players, countdown, laps, send, mode = 'race') {
+    this.mode = mode; this.balls = []; this.score = null; this.srk = [];
     this.world = world; this.course = course; this.localId = localId; this.send = send; this.DT = 1 / 60; this.acc = 0; this.sendAcc = 0; this.tp = false;
     this.race = { world, course, cars: new Map(), phase: 'countdown', countdown, time: 0, laps };
     this.rank = null; this.total = players.length; this.info = new Map();
     for (const p of players) {
-      const car = createCar(p.id, course.spawn(p.slot)); car.name = p.name; car.color = p.color; car.kind = p.kind; this.race.cars.set(p.id, car); this.info.set(p.id, p);
+      const car = createCar(p.id, p.pose || course.spawn(p.slot)); car.name = p.name; car.color = p.color; car.kind = p.kind; car.team = p.team; this.race.cars.set(p.id, car); this.info.set(p.id, p);
     }
-    this.me = this.race.cars.get(localId); this.mark = performance.now(); this.base = { countdown, time: 0 };
+    this.me = this.race.cars.get(localId); this.p0 = { x: this.me.x, y: this.me.y, heading: this.me.heading }; this.mark = performance.now(); this.base = { countdown, time: 0 };
     this.me.tx = this.me.x; this.me.ty = this.me.y;
     this.boxes = placeBoxes(course, world, course.itemLevel || 'mittel'); this.taken = new Set(); this.rockets = []; this.item = null; this.useLock = 0; this.onFx = null; this.openB = []; this.openSet = new Set(); this.limit = null;
   }
@@ -43,7 +46,8 @@ export class NetSession {
       if (running && !this.me.finished && !this.openSet.has(i) && !(this.touchLock?.[i] > now)) { (this.touchLock ||= {})[i] = now + 3500; this.send({ t: 'bh', i }); }
     }
     if (this.me.ramT > 0) this.me.ramT -= frameDt;
-    if (this.bumpT > 0) { this.bumpT -= frameDt; if (running && !this.me.finished && !(this.me.ramT > 0)) this.bump(); }
+    if (this.bumpT > 0) this.bumpT -= frameDt;
+    if ((this.bumpT > 0 || this.mode === 'soccer') && running && !this.me.finished && !(this.me.ramT > 0)) this.bump();   // Fußball: Gegner prallen immer leicht ab
     if (running && !this.me.finished && !(this.me.ramT > 0)) this.rammed();
     for (const c of r.cars.values()) {          // andere Autos: zum letzten bekannten Stand (+ Bewegung) hinziehen
       if (c === this.me || c.tx === undefined) continue;
@@ -76,9 +80,14 @@ export class NetSession {
     this.openB = m.ob || []; this.openSet = new Set(this.openB.map(o => o[0]));
     this.me.open = new Set(this.openB.filter(o => o[1] !== this.localId).map(o => o[0]));    // eigene Berührung öffnet nicht für einen selbst
     this.limit = m.lim ?? null;
+    if (m.balls) {          // Fußball: Bälle (frei: weich nachführen; getragen: vor dem Träger)
+      const old = new Map(this.balls.map(b => [b.id, b]));
+      this.balls = m.balls.map(a => { const o = old.get(a[0]) || { x: a[1], y: a[2] }; return Object.assign(o, { id: a[0], tx: a[1], ty: a[2], vx: a[3], vy: a[4], carrier: a[5] || null, tAt: performance.now() }); });
+      this.score = m.score; this.left = m.left; this.golden = m.golden; this.pause = m.pause; this.srk = m.srk || [];
+    }
     if (m.me) {
       const me = this.me; this.rank = m.me.rank; this.item = m.me.item || null;
-      me.bal = m.me.bal || 1; me.lap = m.me.lap; me.next = m.me.next; me.finished = m.me.fin; me.best = m.me.best; me.lapTimes = m.me.laps; me.lapStart = m.me.lapStart;
+      me.bal = m.me.bal || 1; this.cd = m.me.cd || null; this.carry = !!m.me.carry; me.lap = m.me.lap; me.next = m.me.next; me.finished = m.me.fin; me.best = m.me.best; me.lapTimes = m.me.laps; me.lapStart = m.me.lapStart;
     }
   }
   useItem() {
@@ -93,36 +102,38 @@ export class NetSession {
       else if (m.k === 'stun') me.stunT = m.d;
       else if (m.k === 'mass') { me.mul = m.mul; me.mulT = m.d; }
       else if (m.k === 'bump') this.bumpT = m.d;
-      else if (m.k === 'ram') me.ramT = m.d;
+      else if (m.k === 'ram' || m.k === 'shield') me.ramT = m.d;
     }
     this.onFx && this.onFx(m);
   }
   bump() {              // Lehrer-Effekt Rempeln: das eigene Fahrzeug prallt von anderen ab (jeder Browser rechnet für sein Fahrzeug)
-    const me = this.me, R2 = 3.8;
+    const me = this.me, R2 = 3.8, soccer = this.mode === 'soccer' && !(this.bumpT > 0);
     for (const c of this.race.cars.values()) {
       if (c === me || c.finished || c.tx === undefined) continue;
+      if (this.mode === 'soccer' && c.team === me.team) continue;          // im eigenen Team berührt man sich nicht
       let dx = me.x - c.x, dy = me.y - c.y, d = Math.hypot(dx, dy);
       if (d >= R2) continue;
       if (d < 0.01) { dx = Math.cos(me.heading + 1.57); dy = Math.sin(me.heading + 1.57); d = 1; }
       const nx = dx / d, ny = dy / d;
       me.x += nx * (R2 - d); me.y += ny * (R2 - d);
       const rel = (me.vx - (c.vx || 0)) * nx + (me.vy - (c.vy || 0)) * ny;     // < 0: aufeinander zu
-      if (rel < 0) { const j = -rel * 0.9 + 2; me.vx += nx * j; me.vy += ny * j; }
-      else { me.vx += nx * 2; me.vy += ny * 2; }
+      const kick = soccer ? 0.6 : 2;
+      if (rel < 0) { const j = -rel * (soccer ? 0.6 : 0.9) + kick; me.vx += nx * j; me.vy += ny * j; }
+      else { me.vx += nx * kick; me.vy += ny * kick; }
     }
   }
   rammed() {            // Rammbock: Fahrzeuge mit aktivem Rammbock schieben mich kräftig weg (sie selbst werden nicht geschoben)
     const me = this.me, R2 = 4.0;
     for (const c of this.race.cars.values()) {
-      if (c === me || !(c.flags & 8) || c.tx === undefined) continue;
+      if (c === me || !(c.flags & 8) || c.tx === undefined || (this.mode === 'soccer' && c.team === me.team)) continue;
       let dx = me.x - c.x, dy = me.y - c.y, d = Math.hypot(dx, dy);
       if (d >= R2) continue;
       if (d < 0.01) { dx = -Math.sin(c.heading); dy = Math.cos(c.heading); d = 1; }
       const nx = dx / d, ny = dy / d;
       me.x += nx * (R2 - d); me.y += ny * (R2 - d);
       const rel = (me.vx - (c.vx || 0)) * nx + (me.vy - (c.vy || 0)) * ny;
-      const j = Math.max(0, -rel) * 1.3 + 9; me.vx += nx * j; me.vy += ny * j;
-      if (!this._ramHit || performance.now() > this._ramHit) { this._ramHit = performance.now() + 800; this.onFx?.({ t: 'ev', k: 'rammed', by: c.name }); }
+      const j = Math.max(0, -rel) * 1.3 + (this.mode === 'soccer' ? 6 : 9); me.vx += nx * j; me.vy += ny * j;
+      if (!this._ramHit || performance.now() > this._ramHit) { this._ramHit = performance.now() + 800; this.onFx?.({ t: 'ev', k: 'rammed', by: c.name, soccer: this.mode === 'soccer' }); }
     }
   }
   setInfo(p) {          // Name/Farbe/Fahrzeug eines Spielers (neu beigetreten oder umbenannt)
@@ -131,8 +142,50 @@ export class NetSession {
   }
   removeCar(id) { if (id !== this.localId) this.race.cars.delete(id); }
   reset(x, y, h) { const m = this.me; Object.assign(m, { x, y, heading: h, vx: 0, vy: 0, speed: 0, steer: 0 }); }
+  ballPos(b) {           // Darstellung eines Balls
+    if (b.carrier) { const c = this.race.cars.get(b.carrier); if (c) return { x: c.x + Math.cos(c.heading) * 2.9, y: c.y + Math.sin(c.heading) * 2.9, carried: true }; }
+    const age = Math.min((performance.now() - b.tAt) / 1000, 0.3), k = 0.25;
+    b.x += (b.tx + b.vx * age - b.x) * k; b.y += (b.ty + b.vy * age - b.y) * k; return { x: b.x, y: b.y };
+  }
   respawn() {
+    if (this.course.arena) { if (this.mode === 'soccer') return; const m = this.me; Object.assign(m, { ...this.p0, vx: 0, vy: 0, speed: 0, steer: 0 }); this.tp = true; this.sendAcc = 1; return; }
     const gs = this.course.gates, m = this.me, g = gs[(m.next - 1 + gs.length) % gs.length];
     Object.assign(m, { x: g.x, y: g.y, heading: Math.atan2(g.ty, g.tx), vx: 0, vy: 0, speed: 0, steer: 0 }); this.tp = true; this.sendAcc = 1;
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Übungsplatz in der Lobby: nur im eigenen Browser (kein Server). Items wirken hier lokal, Übungsautos sind die Ziele.
+export class PracticeSession {
+  constructor(world, course, me) {
+    this.world = world; this.course = course; this.localId = 'me'; this.DT = 1 / 60; this.acc = 0; this.mode = 'sandbox';
+    this.race = { world, course, cars: new Map(), phase: 'running', time: 0, laps: 0 };
+    const car = createCar('me', course.spawn(3)); Object.assign(car, me); this.race.cars.set('me', car); this.me = car; this.p0 = course.spawn(3);
+    this.dummies = [0, 1, 2].map(i => { const c = createCar('d' + i, dummyPose(i, 0)); c.name = 'Übungsauto ' + (i + 1); c.color = '#9e9e9e'; c.kind = 'auto'; c.tx = c.x; this.race.cars.set(c.id, c); return c; });
+    this.boxes = arenaBoxes(ITEM_KEYS); this.takenAt = new Map(); this.taken = new Set(); this.rkObjs = []; this.rockets = []; this.item = null; this.onFx = null; this.info = new Map();
+  }
+  update(dt, input) {
+    const r = this.race; r.time += dt; this.acc = Math.min(this.acc + dt, 0.25);
+    while (this.acc >= this.DT) { stepCar(this.me, input, this.DT, this.world); this.acc -= this.DT; }
+    if (this.me.ramT > 0) this.me.ramT -= dt;
+    this.dummies.forEach((c, i) => { if (c.stunT > 0) { c.stunT -= dt; c.spin = (c.spin || 0) + 14 * dt; c.flags = 1; return; } c.spin = 0; c.flags = 0; Object.assign(c, dummyPose(i, r.time)); c.speed = Math.hypot(c.vx, c.vy); });
+    this.taken = new Set([...this.takenAt].filter(([, t]) => t > r.time).map(([id]) => id));
+    for (const b of this.boxes) if (!this.taken.has(b.id) && Math.hypot(b.x - this.me.x, b.y - this.me.y) < ITEM.boxRadius) { this.takenAt.set(b.id, r.time + 2); this.item = b.type; this.onFx?.({ t: 'ev', k: 'pick', item: b.type }); }
+    for (let i = this.rkObjs.length - 1; i >= 0; i--) {
+      const k = this.rkObjs[i], d = Math.hypot(k.t.x - k.x, k.t.y - k.y);
+      if (d < ITEM.hitRadius) { k.t.stunT = 1; this.rkObjs.splice(i, 1); this.onFx?.({ t: 'ev', k: 'hit', who: k.t.name }); continue; }
+      k.h = Math.atan2(k.t.y - k.y, k.t.x - k.x); const st = Math.min(d, ITEM.rocketSpeed * dt); k.x += Math.cos(k.h) * st; k.y += Math.sin(k.h) * st;
+    }
+    this.rkObjs = this.rkObjs.filter(k => r.time - k.born < ITEM.rocketLife);
+    this.rockets = this.rkObjs.map(k => [k.x, k.y, k.h]);
+    for (const c of this.dummies) if (this.me.ramT > 0 && Math.hypot(c.x - this.me.x, c.y - this.me.y) < 4) c.stunT = Math.max(c.stunT || 0, 0.6);   // Rammbock schubst Übungsautos
+  }
+  useItem() {
+    const it = this.item; if (!it) return; this.item = null; const me = this.me, t = this.race.time;
+    if (it === 'boost') { me.boostT = ITEM.boostTime; this.onFx?.({ t: 'fx', k: 'boost', d: ITEM.boostTime }); }
+    else if (it === 'ram') { me.ramT = ITEM.ramTime; this.onFx?.({ t: 'fx', k: 'ram', d: ITEM.ramTime }); }
+    else if (it === 'eclipse') this.onFx?.({ t: 'fx', k: 'eclipse', d: ITEM.eclipseTime, demo: true });
+    else if (it === 'rocket') { let best = null, bd = 1e9; for (const c of this.dummies) { const d = Math.hypot(c.x - me.x, c.y - me.y); if (d < bd) { bd = d; best = c; } } this.rkObjs.push({ x: me.x, y: me.y, h: me.heading, t: best, born: t }); }
+  }
+  respawn() { Object.assign(this.me, { ...this.p0, vx: 0, vy: 0, speed: 0, steer: 0 }); }
 }

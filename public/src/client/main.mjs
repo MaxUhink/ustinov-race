@@ -1,7 +1,8 @@
 import { buildWorld } from '../shared/world.mjs';
 import { buildCourse } from '../shared/course.mjs';
 import { courseConfig } from '../shared/config.mjs';
-import { LocalSession, NetSession } from './session.mjs';
+import { LocalSession, NetSession, PracticeSession } from './session.mjs';
+import { buildArena } from '../shared/arena.mjs';
 import { createInput, aimToInput, isTouch } from './input.mjs';
 import { createRenderer } from './render.mjs';
 import { createMinimap } from './minimap.mjs';
@@ -34,12 +35,37 @@ async function boot() {
   state.readInput = createInput(a => {         // Tastatur: nur Pfeiltasten + Leertaste (Item); ↺-Knopf für Zurücksetzen
     if (a === 'respawn') state.session?.respawn();
     if (a === 'item') state.session?.useItem?.();
+    if (a === 'shootDown') shootDown(); if (a === 'shootUp') shootUp();
+    if (a.startsWith?.('ab:')) ability(a.slice(3));
   });
-  setupControls();
+  setupControls(); setupSoccerUi();
   window.__readInput = state.readInput;
   if (solo) startSolo(); else startOnline();
 }
 
+// ---- Fußball: Schuss aufladen, Fähigkeiten ----
+let shootAt = 0;
+function shootDown() { if (state.session?.mode === 'soccer' && !shootAt) shootAt = performance.now(); }
+function shootUp() {
+  if (!shootAt) return; const p = Math.min(1, (performance.now() - shootAt) / 1200); shootAt = 0;
+  if (state.session?.mode === 'soccer') state.session.send({ t: 'shoot', p: +p.toFixed(2) });
+}
+function ability(k) { const s = state.session; if (s?.mode === 'soccer' && !(s.cd?.[k] > 0)) s.send({ t: 'ab', k }); }
+const ABIL_UI = [['boost', '⚡', 'Boost'], ['rocket', '🚀', 'Rakete'], ['shield', '🛡️', 'Schild']];
+function setupSoccerUi() {
+  const bar = $('abBar'); bar.innerHTML = ABIL_UI.map(([k, ic, n], i) => `<button class="ab" data-ab="${k}" title="${n} (Taste ${i + 1})"><span>${ic}</span><small><b class="key">${i + 1} </b>${n}</small><i></i></button>`).join('');
+  bar.querySelectorAll('.ab').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ability(b.dataset.ab); }));
+  const sb = $('shootBtn');
+  sb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); shootDown(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) sb.addEventListener(ev, () => shootUp());
+}
+function updateSoccerUi(s) {
+  for (const b of document.querySelectorAll('#abBar .ab')) { const c = s.cd?.[b.dataset.ab] || 0; b.classList.toggle('cool', c > 0); b.querySelector('i').textContent = c > 0 ? Math.ceil(c) : ''; }
+  const p = shootAt ? Math.min(1, (performance.now() - shootAt) / 1200) : 0;
+  $('shootBtn').style.setProperty('--p', p); $('shootBtn').classList.toggle('has', !!s.carry);
+}
+let bigT = null;
+function bigMsg(html, ms = 2600) { const e = $('bigmsg'); e.innerHTML = html; e.classList.remove('hidden'); clearTimeout(bigT); bigT = setTimeout(() => e.classList.add('hidden'), ms); }
 // ---- Steuerungsart (Lobby) ----
 const CTRL = {
   touch: [['btn', 'Tasten: ◀ ▶ + Gas/Bremse'], ['pad', 'Pfeilblock wie Tastatur + großer Item-Knopf'], ['wheel', 'Lenkrad + Gas/Bremse'], ['finger', 'Finger: Fahrzeug fährt zum Finger']],
@@ -70,16 +96,19 @@ function onFx(m) {
   if (m.t === 'ev') {
     if (m.k === 'pick') { audio.pick(); toast(`${ITEMS[m.item].icon} ${ITEMS[m.item].name}  –  ${document.body.classList.contains('touch') ? 'Knopf drücken' : document.body.classList.contains('c-mouse') ? 'Mausrad klicken' : 'Leertaste drücken'}`); }
     else if (m.k === 'notarget') toast('🚀 Niemand vor dir!');
-    else if (m.k === 'rammed') { audio.hit(); toast(`🐏 ${m.by} hat dich weggerammt!`); }
+    else if (m.k === 'rammed') { audio.hit(); toast(m.soccer ? `🛡️ ${m.by} hat dich weggeschubst!` : `🐏 ${m.by} hat dich weggerammt!`); }
+    else if (m.k === 'msg') { if (m.big) { audio.reveal(); bigMsg(m.text, 3500); } else toast(m.text); }
+    else if (m.k === 'goal') { audio.finish(); bigMsg(`<div class="goal ${m.team}">⚽ TOR für ${m.team === 'r' ? 'Rot' : 'Blau'}!</div><div>${m.own ? 'Eigentor von ' : ''}${m.name ? String(m.name).replace(/[<>&]/g, '') : ''}</div><div class="sc"><b class="r">${m.score.r}</b> : <b class="b">${m.score.b}</b></div>`); }
     else if (m.k === 'opened') toast('🚧 Absperrung berührt – die anderen dürfen 3 s durchfahren!');
     else if (m.k === 'hit') { audio.hit(); toast(`🚀 Treffer bei ${m.who}!`); }
   } else if (m.t === 'fx') {
     if (m.k === 'boost') { audio.boost(); toast('⚡ Boost!'); }
     else if (m.k === 'ram') { audio.boost(); toast('🐏 Rammbock – 3 s lang alle wegschieben!'); }
+    else if (m.k === 'shield') { audio.boost(); toast('🛡️ Schild – 3 s: Gegner wegschubsen, Ball erobern, immun!'); }
     else if (m.k === 'bump') { audio.hit(); toast('💥 Rempeln erlaubt – 3 Sekunden!'); }
     else if (m.k === 'mass') { m.mul > 1 ? audio.boost() : audio.dark(); toast(m.mul > 1 ? '⏩ Doppeltes Tempo – Lehrer-Effekt!' : '🐌 Halbes Tempo – Lehrer-Effekt!'); }
     else if (m.k === 'stun') { audio.hit(); toast(`💫 ${m.by} hat dich erwischt!`); }
-    else if (m.k === 'eclipse') { audio.dark(); const d = $('dark'); d.classList.remove('hidden'); setTimeout(() => d.classList.add('hidden'), m.d * 1000); }
+    else if (m.k === 'eclipse') { audio.dark(); if (m.demo) toast('🌑 So sieht es für die anderen aus!'); const d = $('dark'); d.classList.remove('hidden'); setTimeout(() => d.classList.add('hidden'), m.d * 1000); }
   }
 }
 const itemBtn = $('itemBtn');
@@ -115,6 +144,25 @@ function drawBoard(s) {
   }
   el.innerHTML = html; el.classList.remove('hidden');
 }
+function arenaById(kind) {
+  const key = 'arena:' + kind;
+  if (!state.courseCache.has(key)) { const { world, course } = buildArena(kind); course.world = world; state.courseCache.set(key, course); }
+  return state.courseCache.get(key);
+}
+// Übungsplatz in der Lobby (nur lokal)
+function startSandbox() {
+  const course = arenaById('practice'); setupGame(course);
+  const s = state.session = new PracticeSession(state.world, course, { color: localStorage.getItem('ur-color') || '#e53935', kind: localStorage.getItem('ur-kind') || 'auto', name: localStorage.getItem('ur-name') || '' });
+  s.onFx = onFx; state.sandbox = true; lastItem = null;
+  $('lobby').classList.add('hidden'); document.body.classList.remove('done', 'soccer'); document.body.classList.add('ingame', 'arena', 'sandbox'); $('sbBack').classList.remove('hidden');
+  window.__game = { world: state.world, course, session: s }; startLoop();
+}
+function stopSandbox(showLobby = true) {
+  if (!state.sandbox) return; state.sandbox = false; state.session = null; state.readInput.reset?.();
+  document.body.classList.remove('ingame', 'arena', 'sandbox'); $('sbBack').classList.add('hidden'); $('hud').innerHTML = ''; $('center').textContent = ''; $('help').classList.add('hidden');
+  if (showLobby) $('lobby').classList.remove('hidden');
+}
+$('sbBack').onclick = () => stopSandbox(true);
 function courseById(id, obstacles = 'mittel') {
   // jede Strecke (und Hindernis-Menge) mit eigener Welt (der Kursbau fügt Absperrungen als Hindernisse hinzu)
   const key = id + ':' + obstacles;
@@ -124,7 +172,7 @@ function courseById(id, obstacles = 'mittel') {
 function setupGame(course) {
   state.course = course; state.world = course.world;
   state.renderer = createRenderer($('game'), state.world, course);
-  state.drawMini = createMinimap($('mini'), course);
+  state.drawMini = createMinimap($('mini'), course, state.world);
   $('help').classList.remove('hidden');
 }
 function startLoop() {
@@ -136,6 +184,7 @@ function startLoop() {
   });
 }
 function overviewView(course) {
+  if (course.bb) course._bb = course.bb;
   if (!course._bb) {
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const sg of course.route.segs) for (const [x, y] of [[sg.ax, sg.ay], [sg.bx, sg.by]]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -154,8 +203,10 @@ function tickGame(dt) {
     const w = state.renderer.screenToWorld(inp.aim.x, inp.aim.y), sc = state.renderer.worldToScreen(car.x, car.y);
     if (w && sc) inp = aimToInput(car, w, Math.hypot(inp.aim.x - sc.x, inp.aim.y - sc.y), inp.aim, inp);
   }
-  s.update(dt, done ? { throttle: 0, brake: 1, steer: 0, handbrake: true } : inp); sounds(race, car); if (s.boxes) { updateItemUi(s); drawBoard(s); }
-  if (done) state.renderer.render(s, null, overviewView(course)); else { state.renderer.render(s); state.drawMini(car, state.renderer.angle()); }
+  s.update(dt, done ? { throttle: 0, brake: 1, steer: 0, handbrake: true } : inp); if (s.mode !== 'sandbox') sounds(race, car); if (s.boxes) { updateItemUi(s); if (!course.arena) drawBoard(s); }
+  if (s.mode === 'soccer') updateSoccerUi(s);
+  if (done) state.renderer.render(s, null, overviewView(course)); else { state.renderer.render(s); state.drawMini(car, state.renderer.angle(), s); }
+  if (course.arena) return arenaHud(s, car);
   const lapNow = Math.min(car.lap + 1, race.laps);
   const t = race.phase === 'running' ? race.time - car.lapStart : 0;
   const rank = s.rank ? `<div>Platz ${s.rank} / ${s.total}<small>${race.cars.size} Fahrer</small></div>` : '';
@@ -168,6 +219,18 @@ function tickGame(dt) {
   $('center').textContent = race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'LOS!' : (car.finished ? (solo ? `🏁 Im Ziel – ${fmt(car.finished.time)}! Für eine neue Fahrt die Seite neu laden.` : `🏁 Im Ziel – Platz ${car.finished.place}! Die anderen fahren noch …`) : ''));
 }
 
+function arenaHud(s, car) {
+  const race = s.race, speed = `<div>${Math.round(Math.abs(car.speed) * 3.6)} km/h</div>`;
+  if (s.mode === 'soccer') {
+    const sc = s.score || { r: 0, b: 0 }, tl = s.golden ? 'Golden Goal!' : s.left != null ? `noch ${Math.floor(s.left / 60)}:${String(s.left % 60).padStart(2, '0')}` : '';
+    $('hud').innerHTML = `<div class="score"><b class="r">${sc.r}</b> : <b class="b">${sc.b}</b></div><div class="tl">${tl}${s.balls?.length > 1 ? ` · ${s.balls.length} Bälle` : ''}</div>` +
+      (s.carry ? '<div class="bal down">⚽ Du hast den Ball (−10 %)</div>' : '');
+    $('center').textContent = race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'ANSTOSS!' : '');
+  } else {
+    $('hud').innerHTML = `<div>🏟️ Übungsplatz<small>${s.mode === 'sandbox' ? 'Nur du siehst das – üben, bis es losgeht' : 'Freies Fahren, Items ausprobieren'}</small></div>` + speed;
+    $('center').textContent = race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : '';
+  }
+}
 // ---------------- Einzelspieler (?solo) ----------------
 function startSolo() {
   const course = courseById(new URLSearchParams(location.search).get('course') || 'lang');   // z. B. ?solo&course=kurven
@@ -223,9 +286,27 @@ function startOnline() {
     $('cnt').textContent = lobbyMsg.players.length;
     $('plist').innerHTML = lobbyMsg.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${KINDS[p.kind]?.icon || ''} ${p.name.replace(/[<>&]/g, '')}</li>`).join('');
     const busy = lobbyMsg.phase !== 'lobby';
+    const st = lobbyMsg.settings, soccer = st.mode === 'soccer';
     $('waitTitle').textContent = busy ? 'Siegerehrung läuft' : 'Warte auf den Start';
+    drawTeams(soccer, st);
+    if (!busy && st.mode !== 'race') { $('waitInfo').textContent = soccer ? `⚽ Fußball im Ustinov-Stadion · ${st.endType === 'zeit' ? st.endValue + ' Minuten' : 'bis ' + st.endValue + ' Tore'} – die Lehrkraft startet gleich.` : '🏟️ Gemeinsamer Übungsplatz – die Lehrkraft startet gleich.'; return; }
     $('waitInfo').textContent = busy ? 'Gleich geht es mit dem nächsten Rennen weiter.' : `Strecke: ${courses.find(c => c.id === lobbyMsg.settings.course)?.label || lobbyMsg.settings.course} · ${lobbyMsg.settings.laps} Runden – die Lehrkraft startet, sobald alle da sind.`;
   };
+  // Fußball-Teams in der Lobby: beitreten (bei „Selbst wählen“), Tauschanfrage an Spieler des anderen Teams
+  const drawTeams = (soccer, st) => {
+    $('teamBox').classList.toggle('hidden', !soccer); if (!soccer) return;
+    const me = lobbyMsg.players.find(p => p.id === state.myId), my = me?.team || null;
+    const col = t => lobbyMsg.players.filter(p => p.team === t).map(p => `<li class="${p.id === state.myId ? 'me' : ''}">${KINDS[p.kind]?.icon || ''} ${p.name.replace(/[<>&]/g, '')}${my && t !== my && p.id !== state.myId ? ` <button class="btn small grey" data-swap="${p.id}">⇄ tauschen?</button>` : ''}</li>`).join('') || '<li class="muted">noch niemand</li>';
+    $('teamR').innerHTML = col('r'); $('teamB').innerHTML = col('b');
+    const none = lobbyMsg.players.filter(p => !p.team);
+    $('teamNone').textContent = none.length ? 'Noch ohne Team: ' + none.map(p => p.name).join(', ') : '';
+    const canChoose = st.teamMode === 'wahl' && !my;
+    $('joinR').classList.toggle('hidden', !canChoose); $('joinB').classList.toggle('hidden', !canChoose);
+    $('teamHint').textContent = st.teamMode === 'zufall' ? 'Die Teams werden zufällig eingeteilt.' : st.teamMode === 'lehrer' ? 'Die Lehrkraft teilt die Teams ein.' : my ? 'Du bist im Team. Tauschen geht nur, wenn der andere zustimmt.' : 'Wähle dein Team! Danach ist es fest.';
+    $('teamBox').querySelectorAll('[data-swap]').forEach(b => b.onclick = () => net.send({ t: 'swapreq', id: +b.dataset.swap }));
+  };
+  $('joinR').onclick = () => net.send({ t: 'team', team: 'r' }); $('joinB').onclick = () => net.send({ t: 'team', team: 'b' });
+  $('sbBtn').onclick = () => startSandbox();
   const showLobby = () => { lobby.classList.remove('hidden'); $('joinBox').classList.toggle('hidden', joined); $('waitBox').classList.toggle('hidden', !joined); };
   drawSwatches(); drawKinds();
 
@@ -238,12 +319,17 @@ function startOnline() {
       case 'start': onStart(m); break;
       case 's': state.session?.onState(m); break;
       case 'reset': state.session?.reset(m.x, m.y, m.h); break;
-      case 'fx': case 'ev': state.session?.onEvent(m); break;
+      case 'fx': case 'ev': if (state.session?.onEvent && !state.sandbox) state.session.onEvent(m); else if (m.k === 'msg') onFx(m); break;
       case 'results': onResults(m); break;
       case 'tolobby': toLobby(); break;
       case 'pinfo': state.session?.setInfo?.(m.p); if (m.p.id === state.myId && m.p.name) { $('nameIn').value = $('nameIn2').value = m.p.name; localStorage.setItem('ur-name', m.p.name); } break;
       case 'kicked': joined = false; token = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('ur-token', token); $('joinErr').textContent = 'Du wurdest von der Lehrkraft entfernt.'; toLobby(); break;
       case 'error': $('joinErr').textContent = m.msg; break;
+      case 'swapreq': {
+        const box = $('swapBox'); box.querySelector('p').textContent = `${m.name} (Team ${m.team === 'r' ? 'Rot' : 'Blau'}) möchte mit dir das Team tauschen.`; box.classList.remove('hidden');
+        const ans = ok => { box.classList.add('hidden'); net.send({ t: 'swapans', from: m.from, ok }); };
+        $('swapYes').onclick = () => ans(true); $('swapNo').onclick = () => ans(false); break;
+      }
     }
   }, st => {
     $('conn').classList.toggle('hidden', st !== 'reconnecting');
@@ -261,11 +347,14 @@ function startOnline() {
   function onStart(m) {
     if (state.session && state.session.raceNo === m.no) return;           // erneute Verbindung während des Rennens
     state.podium?.stop(); state.podium = null;
-    let course; try { course = courseById(m.course, m.obstacles || 'mittel'); } catch (e) { return fail('Strecke konnte nicht gebaut werden: ' + e.message); }
+    const mode = m.mode || 'race';
+    let course; try { course = mode === 'race' ? courseById(m.course, m.obstacles || 'mittel') : arenaById(mode); } catch (e) { return fail('Strecke konnte nicht gebaut werden: ' + e.message); }
     course.itemLevel = m.items || 'mittel';
     if (m.sig !== `${course.gates.length}:${Math.round(course.route.length)}:${course.barriers.length}:${placeBoxes(course, course.world, course.itemLevel).length}`) return fail('Die Kartendaten dieses Geräts passen nicht zum Server. Bitte Seite neu laden (Karte: ' + state.source + ').');
     setupGame(course); lobby.classList.add('hidden'); state.readInput.reset?.();
-    state.session = new NetSession(state.world, course, state.myId, m.players, m.countdown, m.laps, o => net.send(o));
+    stopSandbox(false);
+    state.session = new NetSession(state.world, course, state.myId, m.players, m.countdown, m.laps, o => net.send(o), mode);
+    document.body.classList.toggle('soccer', mode === 'soccer'); document.body.classList.toggle('arena', mode !== 'race');
     state.session.raceNo = m.no; state.session.onFx = onFx; document.body.classList.remove('done'); document.body.classList.add('ingame'); lastItem = null; Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });
     window.__game = { world: state.world, course, session: state.session };
     startLoop();
@@ -275,7 +364,8 @@ function startOnline() {
     state.podium = showPodium($('podium'), m, state.myId, '<p class="muted" style="text-align:center">Die Lehrkraft startet die nächste Runde.</p>', () => audio.reveal());
   }
   function toLobby() {
-    state.podium?.stop(); state.podium = null; state.session = null; state.readInput.reset?.(); document.body.classList.remove('ingame', 'done'); $('board').classList.add('hidden'); boardKey = ''; $('hud').innerHTML = ''; $('center').textContent = '';
+    stopSandbox(false);
+    state.podium?.stop(); state.podium = null; state.session = null; state.readInput.reset?.(); document.body.classList.remove('ingame', 'done', 'soccer', 'arena'); $('board').classList.add('hidden'); boardKey = ''; $('hud').innerHTML = ''; $('center').textContent = '';
     $('help').classList.add('hidden'); showLobby();
   }
 }

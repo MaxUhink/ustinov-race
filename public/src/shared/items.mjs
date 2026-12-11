@@ -1,5 +1,6 @@
 // Items: Boxen neben der Fahrbahn (Blasen) und ihre Wirkung. Läuft im Browser (Darstellung) und im Server (Regeln).
 import { polyDistance } from './geometry.mjs';
+import { arenaBoxes } from './arena.mjs';
 
 export const ITEMS = {
   boost:   { icon: '⚡', name: 'Boost' },
@@ -19,6 +20,8 @@ function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>>
 // Alle ~120 m (bei Dichte 1) ein Paar Boxen links und rechts am Fahrbahnrand. Deterministisch: Server und alle Clients bekommen dieselben Boxen.
 export const DENSITY = { wenig: 0.5, mittel: 1, viel: 1.5 };
 export function placeBoxes(course, world, level = 'mittel') {
+  if (course.arena === 'practice') return arenaBoxes(ITEM_KEYS);
+  if (course.arena) return [];
   const step = 120 / (DENSITY[level] || 1);
   const L = course.route.length, rnd = rng(Math.round(L * 10)), out = [], tmp = {};
   let bag = [];

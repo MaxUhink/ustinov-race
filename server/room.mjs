@@ -6,6 +6,9 @@ import crypto from 'node:crypto';
 import { Race } from '../public/src/shared/sim.mjs';
 import { COURSES, courseConfig } from '../public/src/shared/config.mjs';
 import { buildCourse } from '../public/src/shared/course.mjs';
+import { buildArena, dummyPose } from '../public/src/shared/arena.mjs';
+import { Soccer, TEAM_COLOR, TEAM_NAME } from './soccer.mjs';
+const MODES = ['race', 'soccer', 'practice'], TEAM_MODES = ['zufall', 'wahl', 'lehrer'];
 import { ITEM, ITEMS, placeBoxes, DENSITY } from '../public/src/shared/items.mjs';
 const LEVELS = Object.keys(DENSITY);    // wenig | mittel | viel
 
@@ -36,7 +39,8 @@ export class Room {
     this.courses = new Map();
     this.players = new Map();      // id -> {id, token, name, color, conn, connected, car, lastT}
     this.hosts = new Set();        // Verbindungen der Lehrkraft
-    this.settings = { course: 'lang', laps: 3, grid: false, obstacles: 'mittel', items: 'mittel' };   // grid: Startaufstellung nach dem letzten Rennen (Führende hinten)
+    this.settings = { course: 'lang', laps: 3, grid: false, obstacles: 'mittel', items: 'mittel', mode: 'race', teamMode: 'zufall', endType: 'zeit', endValue: 3 };
+    this.soccer = new Soccer(this); this.dummies = []; this.swaps = new Map();   // grid: Startaufstellung nach dem letzten Rennen (Führende hinten)
     this.totals = new Map();       // Gesamtwertung: token -> {name, color, kind, points, races, wins}
     this.lastOrder = [];           // Tokens in der Reihenfolge des letzten Rennens
     this.phase = 'lobby';          // lobby | countdown | running | finished
@@ -45,6 +49,18 @@ export class Room {
   }
 
   // ---- Strecken (werden einmal gebaut und gemerkt) ----
+  arenaFor(kind) {
+    const key = 'arena:' + kind;
+    if (!this.courses.has(key)) { const { world, course } = buildArena(kind); course.world = world; this.courses.set(key, course); }
+    return this.courses.get(key);
+  }
+  get arena() { return this.course?.arena || null; }
+  // ---- Teams (Fußball) ----
+  balanceTeam() { const n = { r: 0, b: 0 }; for (const p of this.players.values()) if (p.team) n[p.team]++; return n.r <= n.b ? 'r' : 'b'; }
+  autoTeams(all = false) {
+    if (all) { const ps = [...this.players.values()].sort(() => Math.random() - 0.5); ps.forEach((p, i) => p.team = i % 2 ? 'b' : 'r'); }
+    else for (const p of this.players.values()) if (!p.team) p.team = this.balanceTeam();
+  }
   courseFor(id, obstacles = 'mittel') {
     // Jede Strecke (und Hindernis-Menge) bekommt eine eigene Welt (der Kursbau fügt Absperrungen als Hindernisse hinzu)
     const key = id + ':' + obstacles;
@@ -73,6 +89,11 @@ export class Room {
       case 'profile': return this.onProfile(conn, m);
       case 'use': return this.useItem(conn.player);
       case 'bh': return this.barrierHit(conn.player, m.i);
+      case 'ab': return conn.player?.car && this.arena === 'soccer' && this.soccer.ability(conn.player, m.k);
+      case 'shoot': return conn.player?.car && this.arena === 'soccer' && this.soccer.shoot(conn.player, m.p);
+      case 'team': return this.chooseTeam(conn.player, m.team);
+      case 'swapreq': return this.swapRequest(conn.player, m.id);
+      case 'swapans': return this.swapAnswer(conn.player, m.from, m.ok);
     }
     if (this.hosts.has(conn)) this.onHostCmd(conn, m);
   }
@@ -92,7 +113,8 @@ export class Room {
     } else {
       if (this.players.size >= MAX_PLAYERS) return conn.send({ t: 'error', msg: 'Der Raum ist voll.' });
       p = { id: this.nextId++, token: token || Math.random().toString(36).slice(2), name: this.uniqueName(cleanName(m.name) || 'Fahrer'), color: this.validColor(m.color), kind: KINDS.includes(m.kind) ? m.kind : 'auto', conn, connected: true, car: null, lastT: 0 };
-      this.players.set(p.id, p); conn.player = p; this.setSay(p, m.say);
+      this.players.set(p.id, p); conn.player = p; this.setSay(p, m.say); p.team = null;
+      if (this.settings.mode === 'soccer' && this.settings.teamMode === 'zufall') p.team = this.balanceTeam();
       if (this.phase === 'countdown' || this.phase === 'running') this.lateJoin(p);   // Nachzügler steigen hinten ins laufende Rennen ein
     }
     conn.send({ t: 'welcome', id: p.id, token: p.token, colors: COLORS, courses: COURSES.map(c => ({ id: c.id, label: c.label })) });
@@ -109,10 +131,30 @@ export class Room {
     p.lastGood = { x: p.car.x, y: p.car.y };
   }
   lateJoin(p) {
+    if (this.arena === 'soccer' && !p.team) p.team = this.balanceTeam();
     const slot = Math.max(-1, ...[...this.players.values()].filter(q => q.car).map(q => q.slot)) + 1;
     this.prepCar(p, slot);
-    this.broadcast({ t: 'pinfo', p: { id: p.id, name: p.name, color: p.color, kind: p.kind, slot } });
+    if (this.arena) { const pose = this.course.spawn(this.arena === 'soccer' ? [...this.players.values()].filter(q => q.car && q.team === p.team).length - 1 : slot, p.team); Object.assign(p.car, pose); p.p0 = pose; }
+    if (this.arena === 'soccer') p.cd = { boost: 0, rocket: 0, shield: 0 }, p.shieldUntil = 0, p.contact = 0;
+    this.broadcast({ t: 'pinfo', p: this.pubInfo(p) });
     this.log(`${p.name} steigt ins laufende Rennen ein (Startplatz ${slot + 1})`);
+  }
+  chooseTeam(p, team) {        // „Selbst wählen“: einmal beitreten, danach fest (Tausch nur über Anfrage); max. 1 Spieler Unterschied
+    if (!p || this.phase !== 'lobby' || this.settings.mode !== 'soccer' || this.settings.teamMode !== 'wahl' || p.team || !TEAM_COLOR[team]) return;
+    const n = { r: 0, b: 0 }; for (const q of this.players.values()) if (q.team) n[q.team]++;
+    if (n[team] > n[team === 'r' ? 'b' : 'r']) return p.conn?.send({ t: 'ev', k: 'msg', text: `Team ${TEAM_NAME[team]} ist gerade voller – bitte das andere wählen.` });
+    p.team = team; this.broadcastLobby();
+  }
+  swapRequest(p, id) {         // Tausch mit einem Spieler aus dem anderen Team: der andere muss zustimmen
+    const q = this.players.get(id);
+    if (!p || !q || this.phase !== 'lobby' || !p.team || !q.team || p.team === q.team) return;
+    this.swaps.set(q.id, p.id); q.conn?.send({ t: 'swapreq', from: p.id, name: p.name, team: p.team });
+    p.conn?.send({ t: 'ev', k: 'msg', text: `Tauschanfrage an ${q.name} gesendet.` });
+  }
+  swapAnswer(q, from, ok) {
+    const p = this.players.get(from); if (!q || !p || this.swaps.get(q.id) !== from) return; this.swaps.delete(q.id);
+    if (ok && this.phase === 'lobby' && p.team && q.team && p.team !== q.team) { [p.team, q.team] = [q.team, p.team]; this.broadcastLobby(); }
+    p.conn?.send({ t: 'ev', k: 'msg', text: ok ? `${q.name} hat zugestimmt – ihr habt getauscht!` : `${q.name} möchte nicht tauschen.` });
   }
   // Siegerspruch: erscheint nur, wenn die Lehrkraft ihn freigegeben hat (Schutz vor beleidigenden Texten)
   setSay(p, s) { if (s === undefined) return; const t = cleanSay(s); if (t !== (p.say || '')) { p.say = t; p.sayOk = false; } }
@@ -146,6 +188,14 @@ export class Room {
       if (typeof m.grid === 'boolean') this.settings.grid = m.grid;
       if (LEVELS.includes(m.obstacles)) this.settings.obstacles = m.obstacles;
       if (LEVELS.includes(m.items)) this.settings.items = m.items;
+      if (MODES.includes(m.mode)) this.settings.mode = m.mode;
+      if (TEAM_MODES.includes(m.teamMode) && m.teamMode !== this.settings.teamMode) {
+        this.settings.teamMode = m.teamMode;
+        if (m.teamMode === 'zufall') this.autoTeams(true); else if (m.teamMode === 'wahl') for (const p of this.players.values()) p.team = null;
+      }
+      if (m.endType === 'zeit' || m.endType === 'tore') this.settings.endType = m.endType;
+      const ev = Math.round(Number(m.endValue)); if (ev >= 1 && ev <= 15) this.settings.endValue = ev;
+      if (this.settings.mode === 'soccer' && this.settings.teamMode === 'zufall') this.autoTeams();
       this.broadcastLobby();
     } else if (m.t === 'kick') {
       const p = this.players.get(m.id); if (!p) return;
@@ -159,6 +209,12 @@ export class Room {
       const list = m.all ? [...this.players.values()].filter(p => p.say) : [this.players.get(m.id)].filter(Boolean);
       for (const p of list) { if (m.ok) p.sayOk = true; else { p.say = ''; p.sayOk = false; } }
       this.broadcastLobby();
+    } else if (m.t === 'setteam') {             // Lehrkraft setzt einen Spieler in ein Team (jederzeit in der Lobby)
+      const p = this.players.get(m.id); if (p && this.phase === 'lobby' && (TEAM_COLOR[m.team] || m.team === null)) { p.team = m.team; this.broadcastLobby(); }
+    } else if (m.t === 'shuffle') { if (this.phase === 'lobby') { this.autoTeams(true); this.broadcastLobby(); } }
+    else if (m.t === 'ball' && this.arena === 'soccer' && this.phase === 'running' && this.soccer.pause <= 0) {
+      const before = this.soccer.balls.length, n = this.soccer.setBalls(before + (m.d > 0 ? 1 : -1));
+      if (n !== before) this.broadcast({ t: 'ev', k: 'msg', big: true, text: n > before ? `⚽ Achtung: Ein weiterer Ball ist im Spiel! (${n} Bälle)` : `⚽ Ein Ball wurde entfernt – noch ${n} ${n === 1 ? 'Ball' : 'Bälle'}.` });
     } else if (m.t === 'resetTotals') { this.totals.clear(); this.lastOrder = []; this.broadcastLobby(); }
     else if (m.t === 'fx') this.hostFx(m.k);
     else if (m.t === 'start') this.start();
@@ -184,7 +240,8 @@ export class Room {
     if (this.phase !== 'lobby') return;
     for (const [id, p] of this.players) if (!p.connected) this.players.delete(id);
     if (!this.players.size) return;
-    let course; try { course = this.courseFor(this.settings.course, this.settings.obstacles); } catch (e) { return this.hosts.forEach(h => h.send({ t: 'error', msg: 'Strecke nicht baubar: ' + e.message })); }
+    const mode = this.settings.mode;
+    let course; try { course = mode === 'race' ? this.courseFor(this.settings.course, this.settings.obstacles) : this.arenaFor(mode); } catch (e) { return this.hosts.forEach(h => h.send({ t: 'error', msg: 'Strecke nicht baubar: ' + e.message })); }
     this.course = course; this.world = course.world; this.boxes = placeBoxes(course, this.world, this.settings.items); this.taken = new Map(); this.rockets = []; this.uid = 1; this.openB = new Map(); this.endAt = null;
     this.limitS = Math.max(30, Math.min(90, Math.round(course.route.length / 1000 * 35)));   // Zeitlimit 30–90 s je nach Streckenlänge
     this.sig = `${this.courseSig(course)}:${this.boxes.length}`;
@@ -196,15 +253,25 @@ export class Room {
       order = [...order.filter(p => !pos.has(p.token)), ...order.filter(p => pos.has(p.token)).sort((a, b) => pos.get(b.token) - pos.get(a.token))];
     }
     order.forEach((p, i) => this.prepCar(p, i));
+    this.dummies = [];
+    if (mode === 'soccer') { this.autoTeams(); this.soccer.start(); }
+    if (mode === 'practice') for (let i = 0; i < 3; i++) {      // Übungsfahrzeuge als Ziele für Rakete & Co.
+      const pose = dummyPose(i, 0), car = this.race.addCar(-(i + 1), 0); Object.assign(car, pose);
+      this.dummies.push({ id: -(i + 1), name: `Übungsauto ${i + 1}`, color: '#9e9e9e', kind: 'auto', car, dummy: true, connected: true, stunUntil: 0, boostUntil: 0, ramUntil: 0 });
+    }
     this.phase = 'countdown';
-    const msg = { t: 'start', no: this.raceNo, course: this.settings.course, obstacles: this.settings.obstacles, items: this.settings.items, laps: this.settings.laps, countdown: COUNTDOWN, sig: this.sig,
-      players: order.map(p => ({ id: p.id, name: p.name, color: p.color, kind: p.kind, slot: p.slot })) };
+    const msg = { t: 'start', no: this.raceNo, mode, course: mode === 'race' ? this.settings.course : mode, obstacles: this.settings.obstacles, items: this.settings.items, laps: this.settings.laps, countdown: COUNTDOWN, sig: this.sig,
+      players: [...order, ...this.dummies].map(p => this.pubInfo(p)) };
     this.broadcast(msg); this.broadcastLobby();
     this.log(`Rennen ${this.raceNo}: ${order.length} Fahrer, Strecke ${this.settings.course}, ${this.settings.laps} Runden`);
   }
 
+  pubInfo(p) {      // was alle über einen Spieler wissen (im Fußball in Teamfarbe; Startpose für Fußball/Übungsplatz)
+    return { id: p.id, name: p.name, color: this.arena === 'soccer' && p.team ? TEAM_COLOR[p.team] : p.color, kind: p.kind, slot: p.slot, team: this.arena === 'soccer' ? p.team : undefined,
+      pose: this.arena && p.car ? { x: p.car.x, y: p.car.y, heading: p.car.heading } : undefined };
+  }
   toLobby() {
-    this.phase = 'lobby'; this.race = null; this.course = null; this.results = null;
+    this.phase = 'lobby'; this.dummies = []; this.race = null; this.course = null; this.results = null;
     for (const [id, p] of this.players) { p.car = null; if (!p.connected) this.players.delete(id); }
     this.broadcast({ t: 'tolobby' }); this.broadcastLobby();
   }
@@ -214,15 +281,16 @@ export class Room {
     const p = conn.player; if (!p || !p.car || this.phase !== 'running') return;
     const car = p.car, now = Date.now(), dt = Math.min((now - (p.lastT || now - 50)) / 1000, 1);
     const x = num(m.x), y = num(m.y);
-    if (m.tp) {                                                   // Zurücksetzen (Taste R): nur nahe am letzten Checkpoint erlaubt
+    if (m.tp && this.arena) { if (Math.abs(x) > 80 || Math.abs(y) > 55) return this.reset(p); }   // Arena: Zurücksetzen auf den Startplatz
+    else if (m.tp) {                                                   // Zurücksetzen (Taste R): nur nahe am letzten Checkpoint erlaubt
       const gs = this.course.gates, g = gs[(car.next - 1 + gs.length) % gs.length];
       if (Math.hypot(x - g.x, y - g.y) > 15) return this.reset(p);
     } else if (Math.hypot(x - car.x, y - car.y) > MAX_SPEED * dt + JUMP_SLACK) return this.reset(p);
     p.lastT = now;
     const px = car.x, py = car.y; car.x = x; car.y = y; car.heading = num(m.h); car.vx = num(m.vx); car.vy = num(m.vy);
-    if (!m.tp && !car.finished) this.race._progress(car, px, py);
+    if (!m.tp && !car.finished && !this.arena) this.race._progress(car, px, py);
     if (car.finished && this.firstFinishAt === null) this.firstFinishAt = this.race.time;
-    if (!car.finished) this.pickups(p, x, y);
+    if (!car.finished && this.arena !== 'soccer') this.pickups(p, x, y);
   }
   // ---- Items ----
   nameOf(id) { return this.players.get(id)?.name || '?'; }
@@ -230,7 +298,7 @@ export class Room {
     const t = this.race.time;
     for (const b of this.boxes) {
       if ((this.taken.get(b.id) ?? 0) > t) continue;
-      if (Math.hypot(b.x - x, b.y - y) < ITEM.boxRadius) { this.taken.set(b.id, t + (b.type === 'eclipse' ? ITEM.eclipseRespawn : ITEM.respawn)); p.item = b.type; p.conn?.send({ t: 'ev', k: 'pick', item: b.type }); }
+      if (Math.hypot(b.x - x, b.y - y) < ITEM.boxRadius) { this.taken.set(b.id, t + (this.arena === 'practice' ? 2 : b.type === 'eclipse' ? ITEM.eclipseRespawn : ITEM.respawn)); p.item = b.type; p.conn?.send({ t: 'ev', k: 'pick', item: b.type }); }
     }
   }
   useItem(p) {
@@ -241,7 +309,8 @@ export class Room {
     else if (type === 'eclipse') { for (const q of this.players.values()) if (q !== p && q.car && !q.car.finished && q.conn) q.conn.send({ t: 'fx', k: 'eclipse', d: ITEM.eclipseTime, by: p.name }); }
     else if (type === 'rocket') {
       const order = this.standings(); let target = null;
-      for (let i = order.indexOf(p) - 1; i >= 0; i--) if (order[i].connected && !order[i].car.finished) { target = order[i]; break; }
+      if (this.arena === 'practice') { let bd = 150; for (const q of [...order, ...this.dummies]) { if (q === p) continue; const d = Math.hypot(q.car.x - car.x, q.car.y - car.y); if (d < bd) { bd = d; target = q; } } }
+      else for (let i = order.indexOf(p) - 1; i >= 0; i--) if (order[i].connected && !order[i].car.finished) { target = order[i]; break; }
       if (!target) return p.conn?.send({ t: 'ev', k: 'notarget' });          // niemand vor dir: Item bleibt erhalten
       this.rockets.push({ id: this.uid++, x: car.x + Math.cos(car.heading) * 3, y: car.y + Math.sin(car.heading) * 3, h: car.heading, owner: p.id, target: target.id, born: t });
     }
@@ -250,7 +319,7 @@ export class Room {
   moveRockets(dt) {
     const t = this.race.time;
     for (let i = this.rockets.length - 1; i >= 0; i--) {
-      const r = this.rockets[i], tp = this.players.get(r.target);
+      const r = this.rockets[i], tp = this.players.get(r.target) || this.dummies.find(d => d.id === r.target);
       if (!tp || !tp.car || !tp.connected || tp.car.finished || t - r.born > ITEM.rocketLife) { this.rockets.splice(i, 1); continue; }
       const dx = tp.car.x - r.x, dy = tp.car.y - r.y, d = Math.hypot(dx, dy);
       if (d < ITEM.hitRadius) {
@@ -277,8 +346,10 @@ export class Room {
       if (this.race.countdown <= 0) { this.phase = 'running'; this.race.phase = 'running'; this.race.time = 0; }
     } else if (this.phase === 'running') {
       this.race.time += dt; this.moveRockets(dt);
+      if (this.arena === 'practice') for (const [i, d] of this.dummies.entries()) { if (d.stunUntil <= this.race.time) Object.assign(d.car, dummyPose(i, this.race.time)); }
+      if (this.arena === 'soccer') { this.soccer.tick(dt); if (this.phase !== 'running') return; if (this.soccer.checkTime()) return; }
       for (const [i, o] of this.openB) if (o.until <= this.race.time) this.openB.delete(i);
-      if (this.endAt === null && this.halfOnLastHalf()) { this.endAt = this.race.time + this.limitS; this.log(`Zeitlimit gestartet: ${this.limitS} s`); }
+      if (!this.arena && this.endAt === null && this.halfOnLastHalf()) { this.endAt = this.race.time + this.limitS; this.log(`Zeitlimit gestartet: ${this.limitS} s`); }
       if (this.endAt !== null && this.race.time >= this.endAt) return this.finishRace(false);
       if (this.firstFinishAt !== null && this.race.time - this.firstFinishAt > FINISH_TIMEOUT) return this.finishRace(false);
       this.checkEnd();
@@ -294,6 +365,7 @@ export class Room {
     return done >= Math.ceil(act.length / 2);
   }
   standings() {   // Platzierung: erst Zieleinlauf, dann Fortschritt (Runde, Checkpoint, Abstand zum nächsten Checkpoint)
+    if (this.arena) return [...this.players.values()].filter(p => p.car).sort((a, b) => (a.team || '').localeCompare(b.team || '') || a.name.localeCompare(b.name));
     const gs = this.course.gates;
     const list = [...this.players.values()].filter(p => p.car).map(p => {
       const c = p.car, g = gs[c.next];
@@ -305,18 +377,20 @@ export class Room {
 
   sendState() {
     const order = this.standings(), rankOf = new Map(order.map((p, i) => [p.id, i + 1]));
-    const T = this.race.time, cars = order.map(p => [p.id, r1(p.car.x), r1(p.car.y), r2(p.car.heading), r1(p.car.vx), r1(p.car.vy), (p.stunUntil > T ? 1 : 0) | (p.boostUntil > T ? 2 : 0) | (p.car.finished ? 4 : 0) | (p.ramUntil > T ? 8 : 0)]);
+    const T = this.race.time, carsOf = [...order, ...this.dummies], cars = carsOf.map(p => [p.id, r1(p.car.x), r1(p.car.y), r2(p.car.heading), r1(p.car.vx), r1(p.car.vy), (p.stunUntil > T ? 1 : 0) | (p.boostUntil > T ? 2 : 0) | (p.car.finished ? 4 : 0) | (p.ramUntil > T || p.shieldUntil > T ? 8 : 0)]);
     const base = { t: 's', ph: this.phase, cd: r2(Math.max(0, this.race.countdown)), time: r2(this.race.time), cars, n: order.length,
       bx: [...this.taken].filter(([, until]) => until > T).map(([id]) => id), rk: this.rockets.map(r => [r1(r.x), r1(r.y), r2(r.h)]),
-      ob: [...this.openB].map(([i, o]) => [i, o.by]), lim: this.endAt === null ? null : Math.max(0, Math.ceil(this.endAt - T)) };
+      ob: [...this.openB].map(([i, o]) => [i, o.by]), lim: this.endAt === null ? null : Math.max(0, Math.ceil(this.endAt - T)),
+      ...(this.arena === 'soccer' ? this.soccer.stateFor() : {}) };
     const bal = new Map();
     if (this.phase === 'running' && this.race.time > 15) { const act = order.filter(p => p.connected && !p.car.finished), { slow, fast } = balanceCounts(act.length); act.forEach((p, i) => { if (i < slow) bal.set(p.id, 0.9); else if (i >= act.length - fast) bal.set(p.id, 1.3); }); }
     for (const p of this.players.values()) if (p.conn && p.car) {
       const c = p.car;
-      p.conn.send({ ...base, me: { bal: bal.get(p.id) || 1, item: p.item, rank: rankOf.get(p.id), lap: c.lap, next: c.next, fin: c.finished, best: c.best, laps: c.lapTimes.map(r2), lapStart: r2(c.lapStart) } });
+      const extra = this.arena === 'soccer' ? { cd: Object.fromEntries(Object.entries(p.cd || {}).map(([k, v]) => [k, Math.max(0, Math.round((v - T) * 10) / 10)])), carry: !!this.soccer.carrying(p) } : {};
+      p.conn.send({ ...base, me: { ...extra, bal: this.arena === 'soccer' ? (extra.carry ? 0.9 : 1) : (bal.get(p.id) || 1), item: p.item, rank: rankOf.get(p.id), lap: c.lap, next: c.next, fin: c.finished, best: c.best, laps: c.lapTimes.map(r2), lapStart: r2(c.lapStart) } });
     }
     if (this.hosts.size) {
-      const board = order.map(p => ({ id: p.id, name: p.name, color: p.color, kind: p.kind, lap: p.car.lap, fin: p.car.finished, best: p.car.best, on: p.connected }));
+      const board = carsOf.map(p => ({ id: p.id, name: p.name, color: this.arena === 'soccer' && p.team ? TEAM_COLOR[p.team] : p.color, kind: p.kind, lap: p.car.lap, fin: p.car.finished, best: p.car.best, on: p.connected, team: p.team }));
       for (const h of this.hosts) h.send({ ...base, board });
     }
   }
@@ -332,6 +406,11 @@ export class Room {
 
   finishRace(forced) {
     if (this.phase === 'finished' || !this.race) return;
+    if (this.arena === 'practice') return this.toLobby();
+    if (this.arena === 'soccer') {
+      this.phase = 'finished'; this.results = { ...this.soccer.results(), forced: !!forced };
+      this.broadcast(this.results); this.broadcastLobby(); this.log(`Fußball beendet ${this.results.score.r}:${this.results.score.b}`); return;
+    }
     const order = this.standings();
     const list = order.map((p, i) => ({ id: p.id, name: p.name, color: p.color, kind: p.kind, place: i + 1, finished: !!p.car.finished,
       time: p.car.finished ? r2(p.car.finished.time) : null, best: p.car.best === null ? null : r2(p.car.best), lap: p.car.lap, say: p.sayOk && p.say ? p.say : undefined }));
@@ -363,15 +442,15 @@ export class Room {
   // ---- Nachrichten ----
   lobbyMsg(forHost = false) {
     return { t: 'lobby', phase: this.phase, settings: this.settings, raceNo: this.raceNo, total: this.totalList(), raceCount: this.raceCountTotal(),
-      players: [...this.players.values()].map(p => ({ id: p.id, name: p.name, color: p.color, kind: p.kind, on: p.connected, ...(forHost ? { say: p.say || '', sayOk: !!p.sayOk } : {}) })) };
+      players: [...this.players.values()].map(p => ({ id: p.id, name: p.name, color: p.color, kind: p.kind, on: p.connected, team: p.team || null, ...(forHost ? { say: p.say || '', sayOk: !!p.sayOk } : {}) })) };
   }
   broadcastLobby() { const m = this.lobbyMsg(); for (const p of this.players.values()) p.conn?.send(m); if (this.hosts.size) { const hm = this.lobbyMsg(true); for (const h of this.hosts) h.send(hm); } }
   broadcast(m) { for (const p of this.players.values()) p.conn?.send(m); for (const h of this.hosts) h.send(m); }
   sendPhaseTo(p) {            // wer sich (wieder) verbindet, bekommt den aktuellen Stand
     if (this.phase === 'lobby') return;
     if (p.car) {
-      p.conn.send({ t: 'start', no: this.raceNo, course: this.settings.course, obstacles: this.settings.obstacles, items: this.settings.items, laps: this.settings.laps, countdown: Math.max(0, this.race.countdown), rejoin: true, sig: this.sig,
-        players: [...this.players.values()].filter(q => q.car).map(q => ({ id: q.id, name: q.name, color: q.color, kind: q.kind, slot: q.slot })) });
+      p.conn.send({ t: 'start', no: this.raceNo, course: this.arena || this.settings.course, obstacles: this.settings.obstacles, items: this.settings.items, laps: this.settings.laps, countdown: Math.max(0, this.race.countdown), rejoin: true, sig: this.sig,
+        mode: this.arena || 'race', players: [...[...this.players.values()].filter(q => q.car), ...this.dummies].map(q => this.pubInfo(q)) });
       p.conn.send({ t: 'reset', x: r1(p.car.x), y: r1(p.car.y), h: r2(p.car.heading) });
       if (this.results) p.conn.send(this.results);
     }

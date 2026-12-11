@@ -81,3 +81,6 @@
 .say { margin-top: 4px; background: #fff; color: #1b2a3d; border-radius: 10px; padding: 4px 8px; font-size: 13px; font-weight: 700; max-width: 180px; text-align: center; position: relative; }
 .say::before { content: ""; position: absolute; left: 50%; top: -8px; transform: translateX(-50%); border: 8px solid transparent; border-top: 0; border-bottom-color: #fff; }
 .saylist li { display: flex; align-items: center; gap: 6px; padding: 4px 0; } .saylist .txt { flex: 1; } .saylist .pend { color: #ffb36b; } .saylist .okd { color: #7dff9c; }
+
+.soccerScore { display: flex; gap: 18px; align-items: center; justify-content: center; font: 900 clamp(60px, 14vw, 120px) system-ui, Arial; margin-top: 10px; }
+.soccerScore .r { color: #ff6b66; } .soccerScore .b { color: #64b5f6; }

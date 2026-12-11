@@ -69,6 +69,30 @@
   body.touch.swap.c-finger .item { left: 14px; }
   .item { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: 18px; width: 82px; height: 82px; border-radius: 50%; border: 4px solid #ffd54f; background: rgba(255,255,255,.9); color: #000; font-size: 40px; line-height: 1; cursor: pointer; touch-action: manipulation; box-shadow: 0 0 18px rgba(255,213,79,.7); display: none; }
   body.ingame .item { display: block; } body.solo .item { display: none !important; }
+  /* Fußball und Übungsplatz */
+  body.soccer .item, body.soccer .tres, body.arena #board, body.soccer #help { display: none !important; }
+  #hud .tl { font-size: 14px; color: #cfe0f5; } body.touch .ab .key { display: none; } .ab .key { color: #8a6d00; }
+  #abBar, #shootBtn { display: none; } body.soccer.ingame #abBar { display: flex; } body.soccer.ingame #shootBtn { display: flex; }
+  #abBar { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: 14px; gap: 10px; }
+  .ab { position: relative; width: 66px; height: 66px; border-radius: 16px; border: 3px solid #ffd54f; background: rgba(255,255,255,.92); color: #000; font-size: 28px; cursor: pointer; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; }
+  .ab small { font: 800 10px system-ui, Arial; color: #333; } .ab.cool { filter: grayscale(1); opacity: .55; border-color: #6b7785; }
+  .ab i { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 900 26px system-ui, Arial; font-style: normal; color: #111; text-shadow: 0 0 6px #fff; }
+  #shootBtn { position: fixed; z-index: 6; right: 250px; bottom: 14px; width: 96px; height: 96px; border-radius: 50%; border: 4px solid #fff; color: #fff; font-size: 38px; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; touch-action: none;
+    background: conic-gradient(#ffd54f calc(var(--p, 0) * 360deg), rgba(10,18,28,.6) 0); }
+  #shootBtn small { font: 800 11px system-ui, Arial; line-height: 1.1; } #shootBtn.has { box-shadow: 0 0 20px #ffd54f; }
+  /* Touch: Schuss-Knopf dort, wo sonst der Item-Knopf sitzt */
+  body.touch #shootBtn { right: calc(14px + min(22vw,110px) + 12px); bottom: 14px; width: 80px; height: 80px; font-size: 30px; }
+  body.touch.swap #shootBtn { right: auto; left: calc(14px + min(22vw,110px) + 12px); }
+  body.touch.c-pad #shootBtn { right: auto; left: 14px; } body.touch.swap.c-pad #shootBtn { left: auto; right: 14px; }
+  body.touch.c-finger #shootBtn { right: 14px; } body.touch.swap.c-finger #shootBtn { right: auto; left: 14px; }
+  body.touch .ab { width: 54px; height: 54px; font-size: 22px; }
+  #hud .score { font-size: 30px; } #hud .score .r, #bigmsg .r { color: #ff6b66; } #hud .score .b, #bigmsg .b { color: #64b5f6; }
+  #bigmsg { position: fixed; z-index: 27; left: 50%; top: 22%; transform: translateX(-50%); background: rgba(10,18,28,.88); color: #fff; font: 800 24px system-ui, Arial; padding: 14px 28px; border-radius: 18px; text-align: center; pointer-events: none; max-width: 90vw; }
+  #bigmsg .goal { font-size: 44px; } #bigmsg .goal.r { color: #ff6b66; } #bigmsg .goal.b { color: #64b5f6; } #bigmsg .sc { font-size: 40px; }
+  #sbBack { position: fixed; z-index: 9; left: 50%; transform: translateX(-50%); top: 56px; width: auto; }
+  #swapBox { position: fixed; z-index: 45; left: 50%; top: 30%; transform: translateX(-50%); background: #fff; color: #1b2a3d; padding: 16px 20px; border-radius: 16px; font: 700 16px system-ui, Arial; box-shadow: 0 10px 40px rgba(0,0,0,.5); text-align: center; }
+  .teams { display: flex; gap: 10px; } .tcol { flex: 1; border-radius: 12px; padding: 8px; } .tcol.r { background: rgba(229,57,53,.25); } .tcol.b { background: rgba(30,136,229,.25); }
+  .tcol ul { list-style: none; padding: 0; margin: 6px 0; } .tcol li { padding: 2px 0; font-weight: 700; } .tcol li.me { color: #ffd54f; } .tcol li .btn.small { width: auto; padding: 2px 6px; font-size: 11px; margin: 0 0 0 4px; }
   .item small { display: block; font: 800 11px system-ui; color: #444; margin-top: 2px; }
   .item.off { border-color: #6b7785; box-shadow: none; filter: grayscale(1); opacity: .5; cursor: default; }
   #toast { position: fixed; z-index: 7; left: 50%; top: 60px; transform: translateX(-50%); background: rgba(10,18,28,.85); color: #fff; font: 800 20px system-ui, Arial; padding: 8px 18px; border-radius: 14px; white-space: nowrap; }
@@ -127,6 +151,11 @@
   </div>
   <div id="waitBox" class="hidden">
     <h1 id="waitTitle">Warte auf den Start</h1><p id="waitInfo">Die Lehrkraft startet das Rennen, sobald alle da sind.</p>
+    <button id="sbBtn" class="btn grey">🏟️ Solange üben: Übungsplatz</button>
+    <div id="teamBox" class="hidden"><h2>⚽ Teams</h2><p id="teamHint" class="muted"></p>
+      <div class="teams"><div class="tcol r"><b>Team Rot</b><ul id="teamR"></ul><button id="joinR" class="btn small red hidden">Rot beitreten</button></div>
+      <div class="tcol b"><b>Team Blau</b><ul id="teamB"></ul><button id="joinB" class="btn small hidden" style="background:#1e88e5;color:#fff">Blau beitreten</button></div></div>
+      <p id="teamNone" class="muted"></p></div>
     <h2>Dein Name und Farbe</h2><input id="nameIn2" type="text" maxlength="14" autocomplete="off"><div id="swatches2" class="swatches" style="margin-top:10px"></div>
     <div id="kinds2" class="kinds" style="margin-top:10px"></div>
     <h2>Dein Siegerspruch</h2><input id="sayIn2" type="text" maxlength="40" placeholder="optional, wird von der Lehrkraft freigegeben" autocomplete="off">
@@ -142,6 +171,11 @@
 <div id="board" class="hidden"></div>
 <button id="itemBtn" class="item off" aria-label="Item einsetzen"><span id="itemIcon">·</span><small>Leertaste</small></button>
 <div id="toast" class="hidden"></div>
+<div id="bigmsg" class="hidden"></div>
+<div id="abBar"></div>
+<button id="shootBtn" aria-label="Schuss (gedrückt halten)"><span>⚽</span><small>Schuss<br>halten</small></button>
+<button id="sbBack" class="btn small grey hidden">← Zurück zur Lobby</button>
+<div id="swapBox" class="hidden"><p></p><button id="swapYes" class="btn small">Ja, tauschen</button> <button id="swapNo" class="btn small grey">Nein</button></div>
 <div id="rotHint">📱 Handy quer halten – dann siehst du mehr</div>
 <div id="dark" class="hidden"></div>
 <div id="conn" class="box hidden" style="left:50%;top:14px;transform:translateX(-50%);z-index:40;background:rgba(190,60,20,.95)">Verbindung unterbrochen – verbinde neu …</div>
