@@ -1,81 +1,46 @@
-# Ustinov-Rennen (Prototyp)
+# Ustinov-Rennen
 
-2D-Top-Down-Autorennen auf dem Straßennetz rund um die Peter-Ustinov-Gesamtschule Monheim (OpenStreetMap-Daten).
+2D-Mehrspieler-Rennspiel für die Klasse, auf dem echten Straßennetz rund um die Peter-Ustinov-Gesamtschule Monheim (OpenStreetMap-Daten). Läuft komplett im Browser – nichts muss auf Schul-PCs installiert werden.
 
-## Ohne Installation, nur mit Handy/iPad + Browser (empfohlen)
-Nichts muss auf den Schul-PCs installiert werden: Die Schüler öffnen nur einen Link.
-1. Auf github.com (Handy-Browser/App) ein **öffentliches** Repository `ustinov-race` anlegen und diesen Ordner hineinlegen (Claude kann ihn pushen).
-2. Repository → Settings → Pages → Source: **GitHub Actions** (einmalig).
-3. Repository → Actions → „Karte laden und Spiel veröffentlichen“ → **Run workflow**. Der Lauf holt die echten OSM-Daten (GitHub-Server haben Internet), prüft den Kurs (Protokoll lesen!) und veröffentlicht die Seite: `https://<name>.github.io/ustinov-race/`.
-4. Auf einem Schul-PC `…/netcheck.html` öffnen: zeigt, ob Overpass, WebSocket und WebRTC im Schulnetz erreichbar sind (wichtig für den Multiplayer).
-Fällt der Abruf aus (Overpass überlastet), einfach „Run workflow“ erneut starten. Notfalls holt der Browser die Karte selbst (mit Zwischenspeicher); Demo-Karte nur als letzter Ausweg.
-Auf Handy/iPad erscheinen automatisch Bildschirmtasten (◀ ▶ GAS BREMSE ↺).
+## So läuft eine Stunde
+1. **Vorher:** `https://ustinov-rennen.onrender.com` einmal aufrufen (der kostenlose Server schläft nach Leerlauf und braucht ca. 1 min zum Aufwachen).
+2. **Lehrkraft (Tafel):** `/host.html` öffnen, Passwort eingeben, Strecke und Runden wählen.
+3. **Schüler:** öffnen die Hauptadresse, geben Namen, Farbe und Fahrzeug ein (Auto, Motorrad, Fahrrad, Pferd – nur Aussehen) und warten in der Lobby. Optionen: Steuerung tauschen, digitales Lenkrad, Karte dreht mit.
+4. **Start:** Countdown 3-2-1. Die Tafel zeigt die ganze Strecke mit allen Fahrern live (⛶ = Vollbild, Esc = zurück zur Rennleitung).
+5. **Lehrer-Effekte während des Rennens:** ⏩ Doppeltes Tempo (5 s), 🐌 Halbes Tempo (3 s), 🚀 Raketen für alle, ⏹ Rennen beenden.
+6. **Ende:** wenn alle im Ziel sind, die Lehrkraft beendet, oder 120 s nach dem ersten Zieleinlauf (Nachzügler werden nach Fortschritt gewertet). Wer im Ziel ist, sieht die Übersicht. Danach Siegerehrung (Platz 3, 2, 1) auf allen Geräten, auf der Tafel mit Musik. „Neue Runde“ führt zurück zur Lobby.
 
-## Lokal starten (Node.js ≥ 18, optional)
+## Strecken
+Kurz (~0,9 km) · Mittel (~1,3 km) · Lang (~2,5 km) · Kurvig: Ecken & Schikanen (~1,1 km) · Kurven-Marathon (~2 km).
+Definiert in `public/src/shared/config.mjs` (`COURSES`: Startstraße zuerst, dann die Straßen, die der Kurs befahren muss). Prüfen: `COURSE_ID=kurven npm run check` (ein Bot fährt Testrunden).
+Checkpoints müssen in Reihenfolge durchfahren werden; bis zu zwei verpasste Checkpoints werden verziehen, die Ziellinie nie. Abzweigende Nebenstraßen sind nach spätestens 60 m mit PUG-Hindernissen gesperrt.
+
+## Steuerung
+- **Tastatur:** W/↑ Gas · S/↓ Bremse, dann rückwärts · A D/← → Lenken · Leertaste Handbremse · E Item · R zurück zum letzten Checkpoint · M Ton.
+- **Handy/iPad:** Bildschirmtasten (◀ ▶ oder Lenkrad, GAS, BREMSE/ZURÜCK, Item-Knopf, ↺). Querformat empfohlen. Der Tastenzustand wird bei jeder Berührung aus allen aufliegenden Fingern neu berechnet: nichts bleibt hängen, kein Browser-Zoom im Spiel.
+
+## Items und Ausgleich
+- Blasen am Fahrbahnrand: ⚡ Boost (3 s) · 🚀 Rakete (zielsuchend auf den nächsten Fahrer vor dir, 1 s betäubt; niemand vor dir = Item bleibt) · 🌑 Sonnenfinsternis (nur eine Box auf der Strecke, immer am selben Ort, 10 s Wartezeit; Bildschirm aller anderen 0,5 s schwarz). Es gilt nur das zuletzt eingesammelte Item.
+- Ausgleich ab 15 s Rennzeit: die letzten ~20 % +30 % Tempo, die ersten drei (bei wenigen Spielern weniger) −10 %.
+- Zahlen: `public/src/shared/items.mjs`, Regeln: `server/room.mjs`.
+
+## Technik
 ```
-npm run fetch-map     # echte OSM-Daten holen -> public/map_data.json (braucht Zugriff auf overpass-api.de)
-npm run check         # Kurs aus den Daten bauen + Bot fährt Testrunden (prüft Rundkurs, Sackgassen, Rundenlogik)
-npm start             # http://localhost:8080
+server.mjs                Webseiten + WebSocket (/ws), Takt 15 Hz, max. 60 Nachrichten/s je Verbindung
+server/room.mjs           Lobby, Rennen, Positionsprüfung, Runden, Platzierung, Items, Lehrer-Effekte, Passwortschutz
+public/index.html         Spieler · public/host.html  Lehrkraft (Rennleitung + Tafelansicht)
+public/src/shared/        läuft im Browser und auf dem Server: Karte (world), Kurs (course), Physik/Runden (sim), Items, config
+public/src/client/        nur Browser: main, session (Netz-Sitzung), input (Tastatur/Touch/Lenkrad), render, podium, audio
+scripts/                  fetch-map (OSM holen), check-course (Bot-Test), make-demo-map
+test/                     npm test: Kollision, Raum mit 20 Spielern, Items, Lehrer-Effekte, Ausgleich, Rundenzählung
 ```
-Im Ordner liegt zu Beginn eine **synthetische Demo-Karte** (`npm run demo-map` erzeugt sie neu). Sie enthält keine echten Daten, nur Straßen mit den Namen aus der Aufgabe, damit alles ohne Internet lauffähig ist. Das Spiel zeigt dann einen orangen Hinweis. `fetch-map` überschreibt sie.
+- Jeder Browser simuliert sein eigenes Fahrzeug und meldet ~20×/s die Position. Der Server prüft Sprünge, zählt Checkpoints/Runden und bestimmt die Platzierung. Fahrzeuge kollidieren nicht miteinander.
+- **Online (Render):** Blueprint `render.yaml`, Umgebungsvariable `HOST_PASSWORD` im Render-Dashboard setzen (ein schwer zu erratendes Passwort; nach 10 Fehlversuchen ist die Anmeldung 30 s gesperrt). Jeder Push auf `main` wird automatisch veröffentlicht.
+- **GitHub Pages** (Action „Karte laden und Spiel veröffentlichen“): nur Einzelspieler `/?solo` (optional `&course=kurven`). Beim manuellen Start holt die Action neue OSM-Daten.
+- **Lokal:** `npm install && npm start` → `http://localhost:8080` (ohne `HOST_PASSWORD` wird ein Zufallspasswort ausgegeben).
+- `netcheck.html` prüft, ob WebSocket im Schulnetz funktioniert.
 
-Steuerung: W/↑ Gas · S/↓ Bremse/Rückwärts · A D/←→ Lenken · Leertaste Handbremse (Drift) · R zurück zum letzten Checkpoint · F2 Debug (Graph, Absperrungen).
-
-## Aufbau
-```
-scripts/fetch-map.mjs     Overpass-Abfrage + Projektion + convert()  (x = Osten, y = Süden, Meter, Zentrum 51.09588/6.89933)
-scripts/make-demo-map.mjs synthetische Testkarte (nutzt dieselbe convert()-Funktion)
-scripts/check-course.mjs  headless: Kurs + Bot-Rundenfahrt
-test/collision.mjs        Kollisionstests (Gebäude, Absperrung)
-public/src/shared/        reine Logik, läuft im Browser UND in Node  -> später auch auf dem Server
-  config.mjs   Straßenbreiten, Kursparameter (COURSE.streets!), Physik-Konstanten
-  geometry.mjs Geometrie, räumliches Raster
-  world.mjs    Straßenindex (onRoad), Hindernisse, Straßennamen-Labels
-  course.mjs   Straßengraph, Rundkurs-Routing, Checkpoints, Richtungspfeile, Sackgassen-Absperrungen
-  sim.mjs      stepCar() (Arcade-Physik + Kollision), Race (Countdown, Checkpoints, Runden, snapshot())
-public/src/client/        nur Browser: main, render (Canvas), minimap, input, session
-```
-
-## Wie der Kurs entsteht
-`COURSE.streets` (config.mjs) = Reihenfolge der Straßen. Start/Ziel liegt auf der ersten Straße am Knoten, der dem Schulgebäude am nächsten ist (22 m dahinter). Der Router fährt zu jeder weiteren Straße, durchfährt sie bis zu ihrem entferntesten Punkt und sucht dann den Rückweg zum Start, wobei bereits befahrene Abschnitte teurer sind (kein Hin-und-zurück). Fehlt ein Straßenname, bricht er mit einer Liste der vorhandenen Namen ab; `npm run check` zeigt Länge, Wiederholungsanteil und Warnungen.
-
-Sackgassen: Von jedem Kurs-Knoten aus werden alle abzweigenden Nebenstraßen verfolgt. Eine rot-weiße Absperrung (Kollisions-Polygon) steht nach spätestens 60 m, am Straßenende oder, wenn die Nebenstraße zwei Kursknoten verbindet (Abkürzung), in der Mitte.
-
-## Multiplayer-Vorbereitung (nächster Schritt)
-- `shared/sim.mjs` ist deterministisch und DOM-frei: der Server kann denselben `Race`-Code mit `setInput(id, input)` pro Client ausführen.
-- Der Input ist ein kleines Objekt `{throttle, brake, steer, handbrake}` (siehe `client/input.mjs`) – das wird per WebSocket gesendet.
-- `Race.snapshot()` liefert den Zustand aller Autos als Primitive; der Client interpoliert fremde Autos, `client/session.mjs` (`LocalSession`) wird durch eine `NetSession` mit gleicher Schnittstelle ersetzt.
-- `server.mjs` ist bewusst ein einfacher statischer Server, an den `ws` angehängt werden kann.
-
-## Bekannte Grenzen
-- Das Routing ist eine Heuristik; die genaue Strecke hängt von den echten OSM-Daten ab und sollte nach `fetch-map` mit `npm run check` und im Spiel (F2) geprüft werden.
-- Einbahnstraßen werden ignoriert (alle Straßen zweispurig befahrbar). Brücken/Tunnel/Layer werden nicht unterschieden.
-- Querfeldein ist erlaubt (langsam), nur Gebäude und Absperrungen blockieren. Wer über Wiesen abkürzt, muss trotzdem alle Checkpoints in Reihenfolge passieren.
-- Fremde Autos kollidieren noch nicht miteinander.
-
-Kartendaten © OpenStreetMap-Mitwirkende (ODbL).
-
-## Mehrspieler (Klassenrennen)
-
-- **Schüler:** öffnen die Server-Adresse, geben Namen ein, wählen eine Farbe und warten in der Lobby.
-- **Lehrkraft:** `/host.html` + Passwort (`HOST_PASSWORD`). Dort Strecke (kurz/mittel/lang) und Rundenzahl wählen, starten, ggf. beenden. Am Ende zeigt jeder Bildschirm die Siegerehrung (Platz 3, 2, 1) und die Ergebnisliste.
-- **Technik:** `server.mjs` liefert die Seiten aus und betreibt den Raum (`server/room.mjs`) per WebSocket (`/ws`). Die Fahrphysik läuft im Browser; der Server prüft Sprünge, zählt Checkpoints/Runden und bestimmt die Platzierung. Autos kollidieren nicht miteinander.
-- **Rennende:** wenn alle verbundenen Fahrer im Ziel sind, die Lehrkraft beendet, oder 120 s nach dem ersten Zieleinlauf (dann zählen Nachzügler nach Fortschritt).
-- **Online stellen (Render):** Repo mit Render verbinden (Blueprint `render.yaml`), `HOST_PASSWORD` setzen. Kostenloser Dienst schläft nach Leerlauf ein – vor der AG einmal aufrufen.
-- **Tests:** `npm test` (20 simulierte Spieler über echte WebSockets).
-- **Einzelspieler:** `/?solo`.
-- Zum Erweitern (Fahrzeuge/Fahrer): Spielerprofil liegt in `Room.players` (`name`, `color`) und in der Nachricht `profile`.
-
-## Items (nur Mehrspieler)
-
-Blasen mit Symbol liegen am Fahrbahnrand (alle ca. 120 m links und rechts, nach dem Einsammeln 6 s weg). Es gilt immer nur das zuletzt eingesammelte Item; Einsetzen mit Taste **E** / Enter oder dem runden Knopf (grau, solange man nichts hat).
-⚡ Boost (3 s) · 🚀 Rakete (zielsuchend auf den nächsten Fahrer vor dir, 1 s betäubt; niemand vor dir = Item bleibt) · 🌑 Sonnenfinsternis (Bildschirm aller anderen 0,5 s schwarz).
-Regeln und Zahlen: `public/src/shared/items.mjs`, Server-Logik in `server/room.mjs`, Test `test/items.mjs`.
-Straßen sind doppelt so breit wie in Wirklichkeit (`ROAD_SCALE` in `config.mjs`).
-
-## Tafelansicht und Lehrer-Effekte (host.html)
-Sobald das Rennen startet, zeigt die Host-Seite die ganze Strecke von oben mit allen Fahrern (Live-Position, Name) und der Platzierungsliste (Vollbild: ⛶, Esc = zurück zur Rennleitung).
-Unten: ⏩ Doppeltes Tempo (5 s), 🐌 Halbes Tempo (3 s), 🚀 Raketen für alle, ⏹ Rennen beenden. Die Siegerehrung erscheint mit Musik auch auf dem Host (Ton am Tafelrechner einschalten).
-
-## Touch-Steuerung (Handy/iPad)
-Der Zustand von Gas, Bremse/Zurück, ◀ ▶ und Lenkrad wird bei jedem Touch-Ereignis aus der Liste aller aufliegenden Finger neu berechnet (`public/src/client/input.mjs`): nichts bleibt hängen, Finger dürfen über Tasten gleiten, im Spiel gibt es keinen Browser-Zoom. Wer im Ziel ist, sieht die Tafelansicht (ganze Strecke, alle Fahrer).
+## Datenschutz und Rechte
+- Spielernamen liegen nur im Arbeitsspeicher des Servers (keine Datenbank, kein Speichern nach Neustart). Trotzdem besser Vornamen oder Spitznamen verwenden.
+- Logo: Peter-Ustinov-Gesamtschule. Porträtfoto: Nutzungsrecht vor der Veröffentlichung klären (Quelle/Lizenz). Zitate: echte Zitate von Sir Peter Ustinov, frei übersetzt (`public/src/client/ustinov.mjs`).
+- Kartendaten © OpenStreetMap-Mitwirkende (ODbL).

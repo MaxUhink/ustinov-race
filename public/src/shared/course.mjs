@@ -1,5 +1,5 @@
 // Rundkurs, Checkpoints, Richtungspfeile und Sackgassen-Absperrungen aus dem Straßennetz.
-// Reine Logik (kein DOM) -> später auch auf dem Server nutzbar.
+// Reine Logik (kein DOM) -> läuft im Browser und auf dem Server.
 import { COURSE } from './config.mjs';
 
 export function normName(s) {

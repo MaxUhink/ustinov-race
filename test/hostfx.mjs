@@ -28,5 +28,8 @@ try {
   for (const c of cl) { const e = await c.next(m => m.t === 'ev' && m.k === 'pick'); ok(e.item === 'rocket', 'Rakete für jeden Fahrer'); }
   const st = await cl[0].next(m => m.t === 's' && m.me?.item === 'rocket'); ok(!!st, 'Server führt die Rakete als Item');
   cl[0].send({ t: 'fx', k: 'fast' }); await new Promise(r => setTimeout(r, 300)); ok(!cl[1].q.some(m => m.t === 'fx' && m.k === 'mass' && m.mul === 2), 'Spieler können keine Lehrer-Effekte auslösen');
+  const bad = await open(); for (let i = 0; i < 10; i++) { bad.send({ t: 'host', pass: 'falsch' + i }); await bad.next(m => m.t === 'hostdenied'); }
+  bad.send({ t: 'host', pass: PASS }); const lk = await bad.next(m => m.t === 'hostdenied' || m.t === 'hostok');
+  ok(lk.t === 'hostdenied' && lk.locked > 0, 'Nach 10 Fehlversuchen ist die Anmeldung 30 s gesperrt (auch mit richtigem Passwort)');
 } catch (e) { ok(false, 'Test-Fehler: ' + e.message); }
 srv.kill(); process.exit();

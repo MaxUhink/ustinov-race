@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { buildWorld } from './public/src/shared/world.mjs';
 import { Room } from './server/room.mjs';
+import { COURSES } from './public/src/shared/config.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = parseInt(process.env.PORT, 10) || 8080;
@@ -17,7 +18,7 @@ const hostPassword = process.env.HOST_PASSWORD || Math.random().toString(36).sli
 const map = JSON.parse(fs.readFileSync(path.join(ROOT, 'map_data.json'), 'utf8'));
 const room = new Room(() => buildWorld(map), { hostPassword, log: m => console.log(new Date().toISOString().slice(11, 19), m) });
 // Strecken beim Start bauen: Fehler sofort sehen, erster Spielstart ohne Verzögerung
-for (const id of ['kurz', 'mittel', 'lang']) { try { room.courseFor(id); } catch (e) { console.error('Strecke', id, 'nicht baubar:', e.message); } }
+for (const { id } of COURSES) { try { room.courseFor(id); } catch (e) { console.error('Strecke', id, 'nicht baubar:', e.message); } }
 
 const server = http.createServer((req, res) => {
   let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); return res.end(); }
@@ -37,7 +38,8 @@ wss.on('connection', ws => {
   const conn = { send: o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, close: () => ws.close(), player: null };
   ws.isAlive = true; ws.on('pong', () => (ws.isAlive = true));
   room.connect(conn);
-  ws.on('message', d => { let m; try { m = JSON.parse(d); } catch { return; } try { room.message(conn, m); } catch (e) { console.error('Fehler bei Nachricht', e); } });
+  let win = Date.now(), cnt = 0;           // höchstens 60 Nachrichten pro Sekunde je Verbindung (normal: ~20)
+  ws.on('message', d => { const n = Date.now(); if (n - win > 1000) { win = n; cnt = 0; } if (++cnt > 60) return; let m; try { m = JSON.parse(d); } catch { return; } try { room.message(conn, m); } catch (e) { console.error('Fehler bei Nachricht', e); } });
   ws.on('close', () => room.disconnect(conn));
   ws.on('error', () => {});
 });
@@ -48,5 +50,5 @@ setInterval(() => { const n = Date.now(), dt = Math.min((n - last) / 1000, 0.5);
 
 server.listen(PORT, () => {
   console.log(`Spiel läuft:   http://localhost:${PORT}`);
-  console.log(`Lehrkraft:     http://localhost:${PORT}/host.html   Passwort: ${hostPassword}${process.env.HOST_PASSWORD ? ' (aus HOST_PASSWORD)' : ' (zufällig – für Dauerbetrieb HOST_PASSWORD setzen)'}`);
+  console.log(`Lehrkraft:     http://localhost:${PORT}/host.html   Passwort: ${process.env.HOST_PASSWORD ? '(aus HOST_PASSWORD, wird nicht angezeigt)' : hostPassword + ' (zufällig – für Dauerbetrieb HOST_PASSWORD setzen)'}`);
 });

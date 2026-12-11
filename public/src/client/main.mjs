@@ -42,7 +42,7 @@ async function boot() {
 }
 
 function toggleSound() { const m = audio.toggle(); $('snd').textContent = m ? '🔇' : '🔊'; }
-$('snd').textContent = audio.muted ? '🔇' : '🔊'; $('snd').onclick = toggleSound;
+$('snd').textContent = audio.muted ? '🔇' : '🔊'; $('snd').onclick = e => { toggleSound(); e.currentTarget.blur(); };   // blur: sonst schaltet die Leertaste (Handbremse) den Ton um
 const snd = { cd: null, ph: null, lap: 0, fin: false };
 function sounds(race, car) {
   if (race.phase === 'countdown') { const n = Math.ceil(race.countdown); if (n !== snd.cd && n >= 1 && n <= 3) audio.countdown(); snd.cd = n; }
@@ -77,6 +77,8 @@ function updateItemUi(s) {
 let boardKey = '';
 function drawBoard(s) {
   const el = $('board'), order = s.order; if (!order || !order.length) { el.classList.add('hidden'); return; }
+  const top = document.body.classList.contains('touch') && !document.body.classList.contains('swap') ? Math.round($('hud').getBoundingClientRect().bottom + 8) + 'px' : '';
+  if (el.style.top !== top) { el.style.top = top; boardKey = ''; }      // am Handy direkt unter der Anzeige oben links
   const avail = el.clientHeight || 200, n = order.length;
   const rh = Math.max(13, Math.min(26, Math.floor(avail / n) - 2)), fit = Math.max(3, Math.floor(avail / (rh + 2)));
   let rows;   // alle sichtbar, sonst Fenster um die eigene Position (Führender bleibt oben)
@@ -139,12 +141,12 @@ function tickGame(dt) {
     `<div>Zeit ${fmt(car.finished ? car.finished.time : t)}<small>Beste Runde ${fmt(car.best)}</small></div>` +
     `<div>${Math.round(Math.abs(car.speed) * 3.6)} km/h<small>${car.onRoad ? 'Straße' : '⚠ Abseits der Straße'}</small></div>` +
     (car.bal > 1 ? '<div class="bal up">🐇 Aufholjagd +30 %</div>' : car.bal < 1 ? '<div class="bal down">🐢 Führungs-Bremse −10 %</div>' : '');
-  $('center').textContent = race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'LOS!' : (car.finished ? `🏁 Im Ziel${car.finished.place ? ' – Platz ' + car.finished.place : ''}! Die anderen fahren noch …` : ''));
+  $('center').textContent = race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'LOS!' : (car.finished ? (solo ? `🏁 Im Ziel – ${fmt(car.finished.time)}! Für eine neue Fahrt die Seite neu laden.` : `🏁 Im Ziel – Platz ${car.finished.place}! Die anderen fahren noch …`) : ''));
 }
 
 // ---------------- Einzelspieler (?solo) ----------------
 function startSolo() {
-  const course = courseById('lang');
+  const course = courseById(new URLSearchParams(location.search).get('course') || 'lang');   // z. B. ?solo&course=kurven
   for (const w of course.warnings) console.warn('Kurs-Warnung:', w);
   setupGame(course); document.body.classList.remove('done'); document.body.classList.add('ingame');
   state.session = new LocalSession(state.world, course); Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });
@@ -233,7 +235,7 @@ function startOnline() {
     state.podium?.stop(); state.podium = null;
     let course; try { course = courseById(m.course); } catch (e) { return fail('Strecke konnte nicht gebaut werden: ' + e.message); }
     if (m.sig !== `${course.gates.length}:${Math.round(course.route.length)}:${placeBoxes(course, course.world).length}`) return fail('Die Kartendaten dieses Geräts passen nicht zum Server. Bitte Seite neu laden (Karte: ' + state.source + ').');
-    setupGame(course); lobby.classList.add('hidden');
+    setupGame(course); lobby.classList.add('hidden'); state.readInput.reset?.();
     state.session = new NetSession(state.world, course, state.myId, m.players, m.countdown, m.laps, o => net.send(o));
     state.session.raceNo = m.no; state.session.onFx = onFx; document.body.classList.remove('done'); document.body.classList.add('ingame'); lastItem = null; Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });
     window.__game = { world: state.world, course, session: state.session };
@@ -244,7 +246,7 @@ function startOnline() {
     state.podium = showPodium($('podium'), m, state.myId, '<p class="muted" style="text-align:center">Die Lehrkraft startet die nächste Runde.</p>', () => audio.reveal());
   }
   function toLobby() {
-    state.podium?.stop(); state.podium = null; state.session = null; document.body.classList.remove('ingame', 'done'); $('board').classList.add('hidden'); boardKey = ''; $('hud').innerHTML = ''; $('center').textContent = '';
+    state.podium?.stop(); state.podium = null; state.session = null; state.readInput.reset?.(); document.body.classList.remove('ingame', 'done'); $('board').classList.add('hidden'); boardKey = ''; $('hud').innerHTML = ''; $('center').textContent = '';
     $('help').classList.add('hidden'); showLobby();
   }
 }

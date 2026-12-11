@@ -18,7 +18,8 @@ export function createInput(onKey) {
   addEventListener('blur', releaseAll); addEventListener('pagehide', releaseAll);
   document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
 
-  if (matchMedia('(pointer: coarse)').matches) {
+  // Touch-Tasten auch für iPads mit Tastatur/Trackpad (dort meldet der Browser einen „feinen“ Zeiger)
+  if (matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0) {
     const mk = (cls, label, key) => {
       const b = document.createElement('button'); b.className = 'tbtn ' + cls; b.textContent = label; b.dataset.k = key; b.setAttribute('aria-label', key);
       b.addEventListener('contextmenu', e => e.preventDefault()); document.body.appendChild(b);
@@ -52,8 +53,9 @@ export function createInput(onKey) {
       for (const x in p) t[x] = p[x];
       document.querySelectorAll('.tbtn[data-k]').forEach(b => b.classList.toggle('on', !!t[b.dataset.k]));
     };
+    const inPanel = e => !!e.target?.closest?.('#podium, #lobby');      // Siegerehrung/Lobby: normal scrollen und tippen
     const start = e => {
-      if (!ingame()) return;
+      if (!ingame() || inPanel(e)) return;
       e.preventDefault();                                       // kein Zoom, kein Scrollen, keine Textmarkierung
       for (const tc of e.changedTouches) {
         const el = at(tc);
@@ -62,14 +64,16 @@ export function createInput(onKey) {
       }
       sync(e);
     };
-    const move = e => { if (ingame()) e.preventDefault(); sync(e); };
-    const end = e => { if (ingame()) e.preventDefault(); sync(e); };
+    const move = e => { if (ingame() && !inPanel(e)) e.preventDefault(); sync(e); };
+    const end = e => { if (ingame() && !inPanel(e)) e.preventDefault(); sync(e); };
     const opt = { passive: false };
     addEventListener('touchstart', start, opt); addEventListener('touchmove', move, opt); addEventListener('touchend', end, opt); addEventListener('touchcancel', end, opt);
     addEventListener('gesturestart', e => e.preventDefault()); addEventListener('gesturechange', e => e.preventDefault());
   }
-  return () => {
+  const read = () => {
     const steer = (k.right || t.right ? 1 : 0) - (k.left || t.left ? 1 : 0) + (document.body.classList.contains('wheel') ? t.wheel : 0);
     return { throttle: k.up || t.up ? 1 : 0, brake: k.down || t.down ? 1 : 0, steer: Math.max(-1, Math.min(1, steer)), handbrake: k.hand };
   };
+  read.reset = releaseAll;                  // bei Rennstart/-ende: nichts aus dem letzten Rennen übernehmen
+  return read;
 }

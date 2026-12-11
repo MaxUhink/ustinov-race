@@ -2,12 +2,13 @@
 // Die Fahrphysik läuft im Browser jedes Spielers (flüssig, keine Verzögerung beim Lenken).
 // Der Server prüft Position/Sprünge, zählt Checkpoints und Runden mit derselben Logik wie im Einzelspielermodus
 // (Race._progress), bestimmt die Reihenfolge im Ziel und verteilt alles an alle.
+import crypto from 'node:crypto';
 import { Race } from '../public/src/shared/sim.mjs';
 import { COURSES, courseConfig } from '../public/src/shared/config.mjs';
 import { buildCourse } from '../public/src/shared/course.mjs';
 import { ITEM, ITEMS, placeBoxes } from '../public/src/shared/items.mjs';
 
-// Ausgleich: die letzten ~20 % der noch fahrenden Spieler +30 % Tempo, die ersten drei (höchstens die Hälfte) −10 %
+// Ausgleich (ab 15 s Rennzeit): die letzten ~20 % der noch fahrenden Spieler +30 % Tempo, die ersten drei (höchstens die Hälfte) −10 %
 export function balanceCounts(n) {
   if (n < 2) return { slow: 0, fast: 0 };
   const slow = Math.min(3, Math.floor(n / 2)), fast = Math.min(Math.max(1, Math.round(n * 0.2)), n - slow);
@@ -15,7 +16,9 @@ export function balanceCounts(n) {
 }
 export const COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#1e88e5', '#8e24aa', '#ec407a', '#6d4c41', '#eceff1', '#212121', '#7cb342'];
 const COUNTDOWN = 3, MAX_PLAYERS = 40, FINISH_TIMEOUT = 120;   // s nach dem ersten Zieleinlauf, dann werden Nachzügler gewertet (DNF)
-const MAX_SPEED = 90, JUMP_SLACK = 8;                          // Plausibilitätsprüfung der gemeldeten Positionen
+const MAX_SPEED = 130, JUMP_SLACK = 8;                         // Plausibilitätsprüfung (31 m/s × Boost 1,45 × Lehrer-Effekt 2 × Aufholjagd 1,3 ≈ 117 m/s)
+const HOST_TRIES = 10, HOST_LOCK_MS = 30000;                    // Schutz gegen Passwort-Raten
+const same = (a, b) => { const h = s => crypto.createHash('sha256').update(String(s)).digest(); return crypto.timingSafeEqual(h(a), h(b)); };
 
 export const KINDS = ['auto', 'moto', 'bike', 'horse'];
 const cleanName = s => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
@@ -30,6 +33,7 @@ export class Room {
     this.hosts = new Set();        // Verbindungen der Lehrkraft
     this.settings = { course: 'lang', laps: 3 };
     this.phase = 'lobby';          // lobby | countdown | running | finished
+    this.fails = []; this.lockUntil = 0;
     this.nextId = 1; this.race = null; this.course = null; this.results = null; this.firstFinishAt = null; this.raceNo = 0;
   }
 
@@ -98,7 +102,13 @@ export class Room {
     this.broadcastLobby();
   }
   onHost(conn, m) {
-    if (!this.hostPassword || String(m.pass) !== this.hostPassword) return conn.send({ t: 'hostdenied' });
+    const now = Date.now();
+    if (now < this.lockUntil) return conn.send({ t: 'hostdenied', locked: Math.ceil((this.lockUntil - now) / 1000) });
+    if (!this.hostPassword || !same(m.pass, this.hostPassword)) {
+      this.fails = this.fails.filter(t => now - t < HOST_LOCK_MS); this.fails.push(now);
+      if (this.fails.length >= HOST_TRIES) { this.lockUntil = now + HOST_LOCK_MS; this.fails = []; this.log('Host-Anmeldung 30 s gesperrt (zu viele Fehlversuche)'); }
+      return conn.send({ t: 'hostdenied' });
+    }
     this.hosts.add(conn);
     conn.send({ t: 'hostok', courses: COURSES.map(c => ({ id: c.id, label: c.label })), colors: COLORS });
     conn.send(this.lobbyMsg()); if (this.results) conn.send(this.results);
@@ -172,7 +182,7 @@ export class Room {
     const px = car.x, py = car.y; car.x = x; car.y = y; car.heading = num(m.h); car.vx = num(m.vx); car.vy = num(m.vy);
     if (!m.tp && !car.finished) this.race._progress(car, px, py);
     if (car.finished && this.firstFinishAt === null) this.firstFinishAt = this.race.time;
-    this.pickups(p, x, y);
+    if (!car.finished) this.pickups(p, x, y);
   }
   // ---- Items ----
   nameOf(id) { return this.players.get(id)?.name || '?'; }
@@ -184,10 +194,10 @@ export class Room {
     }
   }
   useItem(p) {
-    if (!p || this.phase !== 'running' || !p.car || !p.item) return;
+    if (!p || this.phase !== 'running' || !p.car || p.car.finished || !p.item) return;
     const t = this.race.time, car = p.car, type = p.item;
     if (type === 'boost') { p.boostUntil = t + ITEM.boostTime; p.conn?.send({ t: 'fx', k: 'boost', d: ITEM.boostTime }); }
-    else if (type === 'eclipse') { for (const q of this.players.values()) if (q !== p && q.car && q.conn) q.conn.send({ t: 'fx', k: 'eclipse', d: ITEM.eclipseTime, by: p.name }); }
+    else if (type === 'eclipse') { for (const q of this.players.values()) if (q !== p && q.car && !q.car.finished && q.conn) q.conn.send({ t: 'fx', k: 'eclipse', d: ITEM.eclipseTime, by: p.name }); }
     else if (type === 'rocket') {
       const order = this.standings(); let target = null;
       for (let i = order.indexOf(p) - 1; i >= 0; i--) if (order[i].connected && !order[i].car.finished) { target = order[i]; break; }
@@ -241,7 +251,7 @@ export class Room {
     const base = { t: 's', ph: this.phase, cd: r2(Math.max(0, this.race.countdown)), time: r2(this.race.time), cars, n: order.length,
       bx: [...this.taken].filter(([, until]) => until > T).map(([id]) => id), rk: this.rockets.map(r => [r1(r.x), r1(r.y), r2(r.h)]) };
     const bal = new Map();
-    if (this.phase === 'running') { const act = order.filter(p => p.connected && !p.car.finished), { slow, fast } = balanceCounts(act.length); act.forEach((p, i) => { if (i < slow) bal.set(p.id, 0.9); else if (i >= act.length - fast) bal.set(p.id, 1.3); }); }
+    if (this.phase === 'running' && this.race.time > 15) { const act = order.filter(p => p.connected && !p.car.finished), { slow, fast } = balanceCounts(act.length); act.forEach((p, i) => { if (i < slow) bal.set(p.id, 0.9); else if (i >= act.length - fast) bal.set(p.id, 1.3); }); }
     for (const p of this.players.values()) if (p.conn && p.car) {
       const c = p.car;
       p.conn.send({ ...base, me: { bal: bal.get(p.id) || 1, item: p.item, rank: rankOf.get(p.id), lap: c.lap, next: c.next, fin: c.finished, best: c.best, laps: c.lapTimes.map(r2), lapStart: r2(c.lapStart) } });

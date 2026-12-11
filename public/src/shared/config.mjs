@@ -1,4 +1,4 @@
-// Zentrale Einstellungen. Alles in Metern / Sekunden. Läuft im Browser UND in Node (spätere Server-Simulation).
+// Zentrale Einstellungen. Alles in Metern / Sekunden. Läuft im Browser UND in Node (Server).
 
 // Fahrbahnbreite in Metern je highway-Tag (Gesamtbreite, nicht Halbbreite).
 // Für bis zu 30 Fahrer sind die befahrbaren Straßen doppelt so breit wie in der Wirklichkeit (ROAD_SCALE); Fuß-/Radwege bleiben schmal.

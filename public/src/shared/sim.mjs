@@ -1,5 +1,5 @@
 // Spiel-Simulation: Arcade-Fahrphysik, Kollisionen, Rundenlogik.
-// Deterministisch bei gleichem Input + dt -> kann später auf dem Server (autoritativ) und im Client (Vorhersage) laufen.
+// Deterministisch bei gleichem Input + dt. Der Client fährt damit sein eigenes Auto; Server und Client zählen Runden mit Race._progress.
 import { PHYS, CAR } from './config.mjs';
 import { polyDistance, segIntersect } from './geometry.mjs';
 
@@ -107,9 +107,8 @@ export class Race {
     const gates = this.course.gates, n = gates.length;
     for (let j = 0; j <= 2; j++) {              // verpasste Checkpoints verzeihen: bis zu 2 Tore weiter zählt auch (z. B. Ecke abgeschnitten)
       const idx = (car.next + j) % n, g = gates[idx];
-      if (car.next === 0 && idx !== 0) break;   // die Ziellinie darf nie übersprungen werden
-      if (!segIntersect(px, py, car.x, car.y, g.a[0], g.a[1], g.b[0], g.b[1])) continue;
-      if ((car.x - px) * g.tx + (car.y - py) * g.ty <= 0) continue;      // nur in Fahrtrichtung
+      const hit = segIntersect(px, py, car.x, car.y, g.a[0], g.a[1], g.b[0], g.b[1]) && (car.x - px) * g.tx + (car.y - py) * g.ty > 0;   // nur in Fahrtrichtung
+      if (!hit) { if (idx === 0) break; continue; }                   // hinter der Ziellinie wird nicht weitergesucht (sonst ginge eine Runde verloren)
       if (idx === 0) {
         const lt = this.time - car.lapStart; car.lapTimes.push(lt); car.lapStart = this.time;
         if (car.best === null || lt < car.best) car.best = lt;
@@ -119,7 +118,7 @@ export class Race {
       return;
     }
   }
-  // Snapshot für spätere Netzwerk-Übertragung (nur Primitive)
+  // Zustand als Primitive (Debug/Tests)
   snapshot() {
     return { t: this.time, phase: this.phase, cars: [...this.cars.values()].map(c => ({ id: c.id, x: c.x, y: c.y, h: c.heading, vx: c.vx, vy: c.vy, lap: c.lap, next: c.next })) };
   }

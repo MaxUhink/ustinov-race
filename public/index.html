@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Ustinov-Rennen</title>
-<meta name="claude:search" content="Top-down 2D car racing game on a street map of a school neighbourhood in Monheim am Rhein. The player drives a red car around a marked lap circuit with checkpoints, arrows at junctions and barriers at dead ends, using keyboard or on-screen touch buttons. Also known as an arcade racer or map-based driving game.">
+<meta name="claude:search" content="Top-down 2D multiplayer racing game for a school class on the real street map around the Peter-Ustinov-Gesamtschule in Monheim am Rhein: lobby, teacher-controlled start, items, live standings and a podium ceremony. Keyboard, touch buttons or a virtual steering wheel.">
 <link rel="stylesheet" href="ui.css">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #8fbf7a; font-family: system-ui, "Segoe UI", Arial, sans-serif; color: #fff; }
@@ -27,6 +27,7 @@
   body.done .tbtn, body.done #wheel, body.done .item, body.done #miniWrap, body.done #help { display: none !important; }
   body.done #center { inset: auto 0 14px 0; height: auto; font-size: 20px; }
   body.ingame, body.ingame * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body.ingame #podium, body.ingame #podium * { touch-action: pan-y; }   /* Ergebnisliste am Handy scrollbar */
   .tbtn.on { background: rgba(255,213,79,.85); color: #111; }
   .tl, .tr { bottom: 14px; width: 20vw; max-width: 100px; height: 20vw; max-height: 100px; }
   .tl { left: 14px; } .tr { left: calc(14px + min(20vw,100px) + 10px); }
@@ -65,6 +66,10 @@
   body.touch #board { left: 8px; right: auto; top: 124px; bottom: 122px; width: 118px; }
   body.touch.swap #board { left: auto; right: 8px; top: 140px; }
   .sndbtn { display: none; } body.ingame .sndbtn { display: block; }
+  body.touch #snd { left: auto !important; right: 14px; transform: none !important; top: 70px !important; }
+  #rotHint { display: none; position: fixed; z-index: 8; left: 50%; top: 28%; transform: translateX(-50%); background: rgba(10,18,28,.8); color: #fff; font: 800 15px system-ui, Arial; padding: 6px 12px; border-radius: 12px; pointer-events: none; white-space: nowrap; }
+  @media (orientation: portrait) { body.touch.ingame:not(.done) #rotHint { display: block; } }
+  @media (max-width: 520px) { #podium .board td, #podium .board th { font-size: 13px; padding: 4px 5px; } #podium .board th:last-child, #podium .board td:last-child { display: none; } }
 </style>
 </head>
 <body>
@@ -107,6 +112,7 @@
 <div id="board" class="hidden"></div>
 <button id="itemBtn" class="item off" aria-label="Item einsetzen"><span id="itemIcon">·</span><small>E</small></button>
 <div id="toast" class="hidden"></div>
+<div id="rotHint">📱 Handy quer halten – dann siehst du mehr</div>
 <div id="dark" class="hidden"></div>
 <div id="conn" class="box hidden" style="left:50%;top:14px;transform:translateX(-50%);z-index:40;background:rgba(190,60,20,.95)">Verbindung unterbrochen – verbinde neu …</div>
 <script type="module" src="src/client/main.mjs"></script>

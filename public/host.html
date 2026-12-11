@@ -61,12 +61,12 @@ $('link').textContent = location.origin + '/';
 const login = () => { $('loginErr').textContent = ''; net.send({ t: 'host', pass: $('pw').value }); };
 net = createNet(m => {
   switch (m.t) {
-    case 'hostdenied': authed = false; $('loginErr').textContent = 'Passwort falsch.'; $('login').classList.remove('hidden'); $('main').classList.add('hidden'); break;
+    case 'hostdenied': authed = false; $('loginErr').textContent = m.locked ? `Zu viele Fehlversuche – bitte ${m.locked} s warten.` : 'Passwort falsch.'; $('login').classList.remove('hidden'); $('main').classList.add('hidden'); break;
     case 'hostok': authed = true; sessionStorage.setItem('ur-hostpw', $('pw').value); $('login').classList.add('hidden'); $('main').classList.remove('hidden');
       $('course').innerHTML = m.courses.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join(''); break;
     case 'lobby': lobby = m; draw(); prepare(); if (m.phase === 'lobby' || m.phase === 'finished') hideTv(); break;
     case 's': drawLive(m); tvState(m); break;
-    case 'results': hideTv(); pod?.stop(); audio.stopMusic(); audio.playMusic();
+    case 'results': hideTv(); pod?.stop(); audio.stopMusic(); if (m.list.some(e => e.finished)) audio.playMusic();
       pod = showPodium($('podium'), m, null, '<button id="backBtn" class="btn grey">Neue Runde – zurück zur Lobby</button>', () => audio.reveal());
       document.getElementById('backBtn').onclick = () => net.send({ t: 'lobby' }); break;
     case 'tolobby': pod?.stop(); pod = null; audio.stopMusic(); hideTv(); break;
@@ -132,6 +132,7 @@ function tvState(m) {
   $('tvTitle').textContent = '🏁 Ustinov-Rennen';
   $('tvInfo').textContent = m.ph === 'countdown' ? ' · Start gleich' : ` · ${fmtTime(m.time)} · ${laps} Runden`;
   const cd = $('tvCount'); cd.classList.toggle('hidden', m.ph !== 'countdown'); if (m.ph === 'countdown') cd.textContent = Math.max(1, Math.ceil(m.cd));
+  const nb = (m.board || []).length; $('tvList').style.fontSize = `min(19px, 2.4vh, calc((100vh - 150px) / ${Math.max(nb, 1)} * .72))`;
   $('tvList').innerHTML = (m.board || []).map((b, i) => `<div class="tvrow" style="${b.on ? '' : 'opacity:.4'}"><span class="tvn">${i + 1}</span><span class="dot" style="background:${b.color}"></span><span class="tvname">${KINDS[b.kind]?.icon || ''} ${esc(b.name)}</span><span class="tvl">${b.fin ? '🏁' : (b.lap + 1) + '/' + laps}</span></div>`).join('');
 }
 let lastFrame = 0;
