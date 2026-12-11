@@ -137,7 +137,7 @@ export class Room {
     for (const [id, p] of this.players) if (!p.connected) this.players.delete(id);
     if (!this.players.size) return;
     let course; try { course = this.courseFor(this.settings.course); } catch (e) { return this.hosts.forEach(h => h.send({ t: 'error', msg: 'Strecke nicht baubar: ' + e.message })); }
-    this.course = course; this.world = course.world; this.boxes = placeBoxes(course, this.world); this.taken = new Map(); this.bananas = []; this.rockets = []; this.uid = 1;
+    this.course = course; this.world = course.world; this.boxes = placeBoxes(course, this.world); this.taken = new Map(); this.rockets = []; this.uid = 1;
     this.sig = `${this.courseSig(course)}:${this.boxes.length}`;
     this.race = new Race(this.world, course); this.race.laps = this.settings.laps; this.race.countdown = COUNTDOWN;
     this.results = null; this.firstFinishAt = null; this.raceNo++;
@@ -172,7 +172,7 @@ export class Room {
     const px = car.x, py = car.y; car.x = x; car.y = y; car.heading = num(m.h); car.vx = num(m.vx); car.vy = num(m.vy);
     if (!m.tp && !car.finished) this.race._progress(car, px, py);
     if (car.finished && this.firstFinishAt === null) this.firstFinishAt = this.race.time;
-    this.pickups(p, x, y); this.bananaHits(p, x, y);
+    this.pickups(p, x, y);
   }
   // ---- Items ----
   nameOf(id) { return this.players.get(id)?.name || '?'; }
@@ -183,26 +183,12 @@ export class Room {
       if (Math.hypot(b.x - x, b.y - y) < ITEM.boxRadius) { this.taken.set(b.id, t + (b.type === 'eclipse' ? ITEM.eclipseRespawn : ITEM.respawn)); p.item = b.type; p.conn?.send({ t: 'ev', k: 'pick', item: b.type }); }
     }
   }
-  bananaHits(p, x, y) {
-    const t = this.race.time;
-    for (let i = this.bananas.length - 1; i >= 0; i--) {
-      const b = this.bananas[i];
-      if (b.owner === p.id && t - b.t < ITEM.bananaGrace) continue;
-      if (Math.hypot(b.x - x, b.y - y) < ITEM.bananaRadius) {
-        this.bananas.splice(i, 1);
-        p.conn?.send({ t: 'fx', k: 'deflect', a: (Math.random() < 0.5 ? -1 : 1) * ITEM.deflect, by: this.nameOf(b.owner) });
-      }
-    }
-  }
   useItem(p) {
     if (!p || this.phase !== 'running' || !p.car || !p.item) return;
     const t = this.race.time, car = p.car, type = p.item;
     if (type === 'boost') { p.boostUntil = t + ITEM.boostTime; p.conn?.send({ t: 'fx', k: 'boost', d: ITEM.boostTime }); }
     else if (type === 'eclipse') { for (const q of this.players.values()) if (q !== p && q.car && q.conn) q.conn.send({ t: 'fx', k: 'eclipse', d: ITEM.eclipseTime, by: p.name }); }
-    else if (type === 'banana') {
-      this.bananas.push({ id: this.uid++, x: car.x - Math.cos(car.heading) * 3.2, y: car.y - Math.sin(car.heading) * 3.2, owner: p.id, t });
-      if (this.bananas.length > ITEM.maxBananas) this.bananas.shift();
-    } else if (type === 'rocket') {
+    else if (type === 'rocket') {
       const order = this.standings(); let target = null;
       for (let i = order.indexOf(p) - 1; i >= 0; i--) if (order[i].connected && !order[i].car.finished) { target = order[i]; break; }
       if (!target) return p.conn?.send({ t: 'ev', k: 'notarget' });          // niemand vor dir: Item bleibt erhalten
@@ -253,7 +239,7 @@ export class Room {
     const order = this.standings(), rankOf = new Map(order.map((p, i) => [p.id, i + 1]));
     const T = this.race.time, cars = order.map(p => [p.id, r1(p.car.x), r1(p.car.y), r2(p.car.heading), r1(p.car.vx), r1(p.car.vy), (p.stunUntil > T ? 1 : 0) | (p.boostUntil > T ? 2 : 0) | (p.car.finished ? 4 : 0)]);
     const base = { t: 's', ph: this.phase, cd: r2(Math.max(0, this.race.countdown)), time: r2(this.race.time), cars, n: order.length,
-      bx: [...this.taken].filter(([, until]) => until > T).map(([id]) => id), bn: this.bananas.map(b => [r1(b.x), r1(b.y)]), rk: this.rockets.map(r => [r1(r.x), r1(r.y), r2(r.h)]) };
+      bx: [...this.taken].filter(([, until]) => until > T).map(([id]) => id), rk: this.rockets.map(r => [r1(r.x), r1(r.y), r2(r.h)]) };
     const bal = new Map();
     if (this.phase === 'running') { const act = order.filter(p => p.connected && !p.car.finished), { slow, fast } = balanceCounts(act.length); act.forEach((p, i) => { if (i < slow) bal.set(p.id, 0.9); else if (i >= act.length - fast) bal.set(p.id, 1.3); }); }
     for (const p of this.players.values()) if (p.conn && p.car) {

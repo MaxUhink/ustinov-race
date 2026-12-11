@@ -190,7 +190,7 @@ export function createRenderer(canvas, world, course) {
     ctx.textBaseline = 'alphabetic';
 
     // Autos
-    if (session.boxes) {   // Item-Blasen, Bananen, Raketen
+    if (session.boxes) {   // Item-Blasen, Raketen
       const tt = performance.now() / 1000; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const b of session.boxes) {
         if (session.taken.has(b.id) || b.x < vx0 - 5 || b.x > vx1 + 5 || b.y < vy0 - 5 || b.y > vy1 + 5) continue;
@@ -201,7 +201,6 @@ export function createRenderer(canvas, world, course) {
         ctx.font = '2.5px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillStyle = '#000'; ctx.save(); ctx.translate(b.x, y); ctx.rotate(-cam.a); ctx.fillText(ITEMS[b.type].icon, 0, .15); ctx.restore();
       }
       ctx.font = '2.8px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-      for (const b of session.bananas) { ctx.save(); ctx.translate(b[0], b[1]); ctx.rotate(-cam.a); ctx.fillText('🍌', 0, 0); ctx.restore(); }
       for (const r of session.rockets) { ctx.save(); ctx.translate(r[0], r[1]); ctx.rotate(r[2]); ctx.fillStyle = 'rgba(255,140,0,.85)'; ctx.beginPath(); ctx.moveTo(-1.2, -.5); ctx.lineTo(-3 - Math.random(), 0); ctx.lineTo(-1.2, .5); ctx.fill(); ctx.fillStyle = '#e0e0e0'; ctx.beginPath(); ctx.roundRect(-1.4, -.6, 2.8, 1.2, .5); ctx.fill(); ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(1.4, 0, .6, 0, 7); ctx.fill(); ctx.restore(); }
       ctx.textBaseline = 'alphabetic';
     }

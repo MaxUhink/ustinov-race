@@ -41,7 +41,9 @@ export const COURSE = {
 export const COURSES = [
   { id: 'kurz',   label: 'Kurz (ca. 0,9 km)',   streets: ['Falkenstraße', 'Rabenstraße'] },
   { id: 'mittel', label: 'Mittel (ca. 1,3 km)', streets: ['Falkenstraße', 'Lerchenweg'] },
-  { id: 'lang',   label: 'Lang (ca. 2,5 km)',   streets: COURSE.streets }
+  { id: 'lang',   label: 'Lang (ca. 2,5 km)',   streets: COURSE.streets },
+  { id: 'kurven', label: 'Kurvig: Ecken & Schikanen (ca. 1,1 km)', streets: ['Falkenstraße', 'Rotkehlchenweg'] },
+  { id: 'slalom', label: 'Kurven-Marathon (ca. 2 km)',               streets: ['Falkenstraße', 'Rotkehlchenweg', 'Lerchenweg'] }
 ];
 export const courseConfig = id => { const c = COURSES.find(x => x.id === id) || COURSES[COURSES.length - 1]; return { ...COURSE, streets: c.streets }; };
 

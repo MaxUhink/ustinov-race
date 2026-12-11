@@ -69,10 +69,13 @@ Kartendaten © OpenStreetMap-Mitwirkende (ODbL).
 ## Items (nur Mehrspieler)
 
 Blasen mit Symbol liegen am Fahrbahnrand (alle ca. 120 m links und rechts, nach dem Einsammeln 6 s weg). Es gilt immer nur das zuletzt eingesammelte Item; Einsetzen mit Taste **E** / Enter oder dem runden Knopf (grau, solange man nichts hat).
-⚡ Boost (3 s) · 🚀 Rakete (zielsuchend auf den nächsten Fahrer vor dir, 1 s betäubt; niemand vor dir = Item bleibt) · 🌑 Sonnenfinsternis (Bildschirm aller anderen 0,5 s schwarz) · 🍌 Banane (liegt auf der Strecke, lenkt den Fahrer um 45° ab).
+⚡ Boost (3 s) · 🚀 Rakete (zielsuchend auf den nächsten Fahrer vor dir, 1 s betäubt; niemand vor dir = Item bleibt) · 🌑 Sonnenfinsternis (Bildschirm aller anderen 0,5 s schwarz).
 Regeln und Zahlen: `public/src/shared/items.mjs`, Server-Logik in `server/room.mjs`, Test `test/items.mjs`.
 Straßen sind doppelt so breit wie in Wirklichkeit (`ROAD_SCALE` in `config.mjs`).
 
 ## Tafelansicht und Lehrer-Effekte (host.html)
 Sobald das Rennen startet, zeigt die Host-Seite die ganze Strecke von oben mit allen Fahrern (Live-Position, Name) und der Platzierungsliste (Vollbild: ⛶, Esc = zurück zur Rennleitung).
 Unten: ⏩ Doppeltes Tempo (5 s), 🐌 Halbes Tempo (3 s), 🚀 Raketen für alle, ⏹ Rennen beenden. Die Siegerehrung erscheint mit Musik auch auf dem Host (Ton am Tafelrechner einschalten).
+
+## Touch-Steuerung (Handy/iPad)
+Der Zustand von Gas, Bremse/Zurück, ◀ ▶ und Lenkrad wird bei jedem Touch-Ereignis aus der Liste aller aufliegenden Finger neu berechnet (`public/src/client/input.mjs`): nichts bleibt hängen, Finger dürfen über Tasten gleiten, im Spiel gibt es keinen Browser-Zoom. Wer im Ziel ist, sieht die Tafelansicht (ganze Strecke, alle Fahrer).

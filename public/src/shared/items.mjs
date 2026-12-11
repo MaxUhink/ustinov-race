@@ -4,15 +4,13 @@ import { polyDistance } from './geometry.mjs';
 export const ITEMS = {
   boost:   { icon: '⚡', name: 'Boost' },
   rocket:  { icon: '🚀', name: 'Rakete' },
-  eclipse: { icon: '🌑', name: 'Sonnenfinsternis' },
-  banana:  { icon: '🍌', name: 'Banane' }
+  eclipse: { icon: '🌑', name: 'Sonnenfinsternis' }
 };
 export const ITEM_KEYS = Object.keys(ITEMS);
 export const ITEM = {
   boxRadius: 3.2, respawn: 6, eclipseRespawn: 10,            // Box wird eingesammelt, wenn man näher als boxRadius kommt; nach 6 s ist sie wieder da
   boostTime: 3, stunTime: 1, eclipseTime: 0.5,
-  rocketSpeed: 55, rocketLife: 8, hitRadius: 2.6,
-  bananaRadius: 2.4, bananaGrace: 1.5, deflect: Math.PI / 4, maxBananas: 60
+  rocketSpeed: 55, rocketLife: 8, hitRadius: 2.6
 };
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

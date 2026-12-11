@@ -104,15 +104,20 @@ export class Race {
     }
   }
   _progress(car, px, py) {
-    const gates = this.course.gates, g = gates[car.next];
-    if (!segIntersect(px, py, car.x, car.y, g.a[0], g.a[1], g.b[0], g.b[1])) return;
-    if ((car.x - px) * g.tx + (car.y - py) * g.ty <= 0) return;      // nur in Fahrtrichtung
-    if (car.next === 0) {
-      const lt = this.time - car.lapStart; car.lapTimes.push(lt); car.lapStart = this.time;
-      if (car.best === null || lt < car.best) car.best = lt;
-      car.lap++; car.next = 1;
-      if (car.lap >= this.laps) car.finished = { place: ++this.finishCount, time: this.time };
-    } else car.next = (car.next + 1) % gates.length;
+    const gates = this.course.gates, n = gates.length;
+    for (let j = 0; j <= 2; j++) {              // verpasste Checkpoints verzeihen: bis zu 2 Tore weiter zählt auch (z. B. Ecke abgeschnitten)
+      const idx = (car.next + j) % n, g = gates[idx];
+      if (car.next === 0 && idx !== 0) break;   // die Ziellinie darf nie übersprungen werden
+      if (!segIntersect(px, py, car.x, car.y, g.a[0], g.a[1], g.b[0], g.b[1])) continue;
+      if ((car.x - px) * g.tx + (car.y - py) * g.ty <= 0) continue;      // nur in Fahrtrichtung
+      if (idx === 0) {
+        const lt = this.time - car.lapStart; car.lapTimes.push(lt); car.lapStart = this.time;
+        if (car.best === null || lt < car.best) car.best = lt;
+        car.lap++; car.next = 1;
+        if (car.lap >= this.laps) car.finished = { place: ++this.finishCount, time: this.time };
+      } else car.next = (idx + 1) % n;
+      return;
+    }
   }
   // Snapshot für spätere Netzwerk-Übertragung (nur Primitive)
   snapshot() {

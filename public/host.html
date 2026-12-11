@@ -150,7 +150,7 @@ function frame(ts) {
   const bw = t.bb[2] - t.bb[0], bh = t.bb[3] - t.bb[1], ppm = Math.min(usableW / bw, usableH / bh);
   const cx = (t.bb[0] + t.bb[2]) / 2, cy = (t.bb[1] + t.bb[3]) / 2;
   const view = { ppm, x: cx + (W / 2 - usableW / 2) / ppm, y: cy - (top + usableH / 2 - H / 2) / ppm, labelPx: Math.max(13, Math.min(22, H / 50)) };
-  const sess = { me: t.dummy, race: { cars: t.cars }, boxes: t.course.boxes, taken: new Set(liveM.bx || []), bananas: liveM.bn || [], rockets: liveM.rk || [] };
+  const sess = { me: t.dummy, race: { cars: t.cars }, boxes: t.course.boxes, taken: new Set(liveM.bx || []), rockets: liveM.rk || [] };
   t.r.render(sess, null, view);
 }
 function hideTv() { tvOn = false; tvHidden = false; $('tv').classList.add('hidden'); if (authed) $('main').classList.remove('hidden'); if (!$('podium').classList.contains('hidden')) $('main').classList.add('hidden'); }

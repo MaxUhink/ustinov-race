@@ -32,7 +32,7 @@ export class NetSession {
     }
     this.me = this.race.cars.get(localId); this.mark = performance.now(); this.base = { countdown, time: 0 };
     this.me.tx = this.me.x; this.me.ty = this.me.y;
-    this.boxes = placeBoxes(course, world); this.taken = new Set(); this.bananas = []; this.rockets = []; this.item = null; this.useLock = 0; this.onFx = null;
+    this.boxes = placeBoxes(course, world); this.taken = new Set(); this.rockets = []; this.item = null; this.useLock = 0; this.onFx = null;
   }
   update(frameDt, input) {
     const r = this.race, now = performance.now(), el = (now - this.mark) / 1000;
@@ -67,7 +67,7 @@ export class NetSession {
       if (Math.hypot(c.tx - c.x, c.ty - c.y) > 25) { c.x = c.tx; c.y = c.ty; c.heading = c.th; }
     }
     this.order = (m.cars || []).map(a => ({ id: a[0], fin: !!(a[6] & 4) }));
-    this.taken = new Set(m.bx || []); this.bananas = m.bn || []; this.rockets = m.rk || [];
+    this.taken = new Set(m.bx || []); this.rockets = m.rk || [];
     if (m.me) {
       const me = this.me; this.rank = m.me.rank; this.item = m.me.item || null;
       me.bal = m.me.bal || 1; me.lap = m.me.lap; me.next = m.me.next; me.finished = m.me.fin; me.best = m.me.best; me.lapTimes = m.me.laps; me.lapStart = m.me.lapStart;
@@ -84,7 +84,6 @@ export class NetSession {
       if (m.k === 'boost') me.boostT = m.d;
       else if (m.k === 'stun') me.stunT = m.d;
       else if (m.k === 'mass') { me.mul = m.mul; me.mulT = m.d; }
-      else if (m.k === 'deflect') { const c = Math.cos(m.a), s = Math.sin(m.a); me.heading += m.a; const vx = me.vx * c - me.vy * s, vy = me.vx * s + me.vy * c; me.vx = vx * 0.85; me.vy = vy * 0.85; }
     }
     this.onFx && this.onFx(m);
   }
