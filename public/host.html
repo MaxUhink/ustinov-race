@@ -23,15 +23,36 @@
   <div id="live" class="hidden">
     <h2 id="liveTitle">Rennen läuft</h2><div id="liveBoard"></div>
     <button id="endBtn" class="btn red">Rennen jetzt beenden</button>
+    <button id="tvShow" class="btn grey">📺 Tafelansicht öffnen</button>
   </div>
   <h2>Spieler (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>
   <p id="err" class="err"></p>
 </div></div>
+<div id="tv" class="hidden">
+  <canvas id="tvmap"></canvas>
+  <div id="tvTop"><b id="tvTitle"></b><span id="tvInfo"></span><button id="fsBtn" class="btn small grey" title="Vollbild">⛶</button></div>
+  <div id="tvList"></div>
+  <div id="tvCount" class="hidden"></div>
+  <div id="tvBar">
+    <button class="btn small fxb" data-fx="fast">⏩ Doppeltes Tempo (5 s)</button>
+    <button class="btn small fxb" data-fx="slow">🐌 Halbes Tempo (3 s)</button>
+    <button class="btn small fxb" data-fx="rockets">🚀 Raketen für alle</button>
+    <button id="tvEnd" class="btn small red">⏹ Rennen beenden</button>
+  </div>
+</div>
 <div id="podium" class="panel hidden"></div>
 <script type="module">
 import { showPodium, fmtTime } from './src/client/podium.mjs';
 import { createNet } from './src/client/net.mjs';
 import { KINDS } from './src/client/vehicles.mjs';
+import { createAudio } from './src/client/audio.mjs';
+import { loadMap } from './src/client/mapsource.mjs';
+import { buildWorld } from './src/shared/world.mjs';
+import { buildCourse } from './src/shared/course.mjs';
+import { courseConfig } from './src/shared/config.mjs';
+import { placeBoxes } from './src/shared/items.mjs';
+import { createRenderer } from './src/client/render.mjs';
+const audio = createAudio();
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let net, authed = false, lobby = null, pod = null, settingsLocked = false;
@@ -43,11 +64,12 @@ net = createNet(m => {
     case 'hostdenied': authed = false; $('loginErr').textContent = 'Passwort falsch.'; $('login').classList.remove('hidden'); $('main').classList.add('hidden'); break;
     case 'hostok': authed = true; sessionStorage.setItem('ur-hostpw', $('pw').value); $('login').classList.add('hidden'); $('main').classList.remove('hidden');
       $('course').innerHTML = m.courses.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join(''); break;
-    case 'lobby': lobby = m; draw(); break;
-    case 's': drawLive(m); break;
-    case 'results': pod?.stop(); pod = showPodium($('podium'), m, null, '<button id="backBtn" class="btn grey">Neue Runde – zurück zur Lobby</button>');
+    case 'lobby': lobby = m; draw(); prepare(); if (m.phase === 'lobby' || m.phase === 'finished') hideTv(); break;
+    case 's': drawLive(m); tvState(m); break;
+    case 'results': hideTv(); pod?.stop(); audio.stopMusic(); audio.playMusic();
+      pod = showPodium($('podium'), m, null, '<button id="backBtn" class="btn grey">Neue Runde – zurück zur Lobby</button>', () => audio.reveal());
       document.getElementById('backBtn').onclick = () => net.send({ t: 'lobby' }); break;
-    case 'tolobby': pod?.stop(); pod = null; break;
+    case 'tolobby': pod?.stop(); pod = null; audio.stopMusic(); hideTv(); break;
     case 'error': $('err').textContent = m.msg; break;
   }
 }, st => { if (st === 'open' && $('pw').value && sessionStorage.getItem('ur-hostpw')) login(); if (st === 'failed') $('loginErr').textContent = 'Server nicht erreichbar.'; });
@@ -71,6 +93,74 @@ function drawLive(m) {
   $('liveBoard').innerHTML = '<table class="board"><tr><th>#</th><th>Fahrer</th><th>Runde</th><th>Ziel</th></tr>' + (m.board || []).map((b, i) =>
     `<tr style="${b.on ? '' : 'opacity:.45'}"><td>${i + 1}</td><td><span class="dot" style="display:inline-block;background:${b.color};vertical-align:middle"></span> ${KINDS[b.kind]?.icon || ''} ${esc(b.name)}</td><td>${b.fin ? '–' : (b.lap + 1)}</td><td>${b.fin ? '🏁 ' + fmtTime(b.fin.time) : ''}</td></tr>`).join('') + '</table>';
 }
+
+// ---- Tafelansicht: ganze Strecke von oben, Live-Positionen
+let mapData = null, built = new Map(), tv = null, liveM = null, tvOn = false, tvHidden = false;
+async function prepare() {
+  if (!mapData) { try { mapData = (await loadMap(() => {})).map; } catch (e) { $('err').textContent = 'Karte nicht ladbar: ' + e.message; return; } }
+  const id = lobby?.settings?.course; if (!id || built.has(id) || !mapData) return;
+  built.set(id, null);
+  setTimeout(() => {
+    try { const world = buildWorld(mapData), course = buildCourse(world, courseConfig(id)); course.world = world; course.boxes = placeBoxes(course, world); built.set(id, course); }
+    catch (e) { built.delete(id); $('err').textContent = 'Strecke nicht baubar: ' + e.message; }
+  }, 30);
+}
+function getTv() {
+  const id = lobby?.settings?.course, course = built.get(id);
+  if (!course) return null;
+  if (!tv || tv.id !== id) {
+    const r = createRenderer($('tvmap'), course.world, course);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const sg of course.route.segs) for (const [x, y] of [[sg.ax, sg.ay], [sg.bx, sg.by]]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    tv = { id, course, r, bb: [x0 - 45, y0 - 45, x1 + 45, y1 + 45], cars: new Map(), dummy: { x: 0, y: 0, vx: 0, vy: 0, heading: 0, next: -1, slip: 0, onRoad: false } };
+  }
+  return tv;
+}
+function tvState(m) {
+  liveM = m;
+  if (tvHidden && m.ph !== 'countdown') return;
+  if (!tvOn) { tvOn = true; $('tv').classList.remove('hidden'); $('main').classList.add('hidden'); requestAnimationFrame(frame); }
+  const t = getTv(); if (!t) return;
+  for (const a of m.cars || []) {
+    let c = t.cars.get(a[0]);
+    const info = (m.board || []).find(b => b.id === a[0]) || {};
+    if (!c) { c = { id: a[0], x: a[1], y: a[2], heading: a[3], vx: 0, vy: 0 }; t.cars.set(a[0], c); }
+    Object.assign(c, { tx: a[1], ty: a[2], th: a[3], vx: a[4], vy: a[5], flags: a[6] | 0, tAt: performance.now(), name: info.name ?? c.name, color: info.color ?? c.color, kind: info.kind ?? c.kind });
+    if (Math.hypot(c.tx - c.x, c.ty - c.y) > 25) { c.x = c.tx; c.y = c.ty; c.heading = c.th; }
+  }
+  const laps = lobby?.settings?.laps || 1;
+  $('tvTitle').textContent = '🏁 Ustinov-Rennen';
+  $('tvInfo').textContent = m.ph === 'countdown' ? ' · Start gleich' : ` · ${fmtTime(m.time)} · ${laps} Runden`;
+  const cd = $('tvCount'); cd.classList.toggle('hidden', m.ph !== 'countdown'); if (m.ph === 'countdown') cd.textContent = Math.max(1, Math.ceil(m.cd));
+  $('tvList').innerHTML = (m.board || []).map((b, i) => `<div class="tvrow" style="${b.on ? '' : 'opacity:.4'}"><span class="tvn">${i + 1}</span><span class="dot" style="background:${b.color}"></span><span class="tvname">${KINDS[b.kind]?.icon || ''} ${esc(b.name)}</span><span class="tvl">${b.fin ? '🏁' : (b.lap + 1) + '/' + laps}</span></div>`).join('');
+}
+let lastFrame = 0;
+function frame(ts) {
+  if (!tvOn) return;
+  requestAnimationFrame(frame);
+  const t = getTv(); if (!t || !liveM) return;
+  const dt = Math.min((ts - lastFrame) / 1000 || .016, .1); lastFrame = ts; const now = performance.now(), k = Math.min(1, dt * 10);
+  for (const c of t.cars.values()) {
+    if (c.tx === undefined) continue;
+    const age = Math.min((now - c.tAt) / 1000, .4);
+    c.x += (c.tx + c.vx * age - c.x) * k; c.y += (c.ty + c.vy * age - c.y) * k;
+    let d = c.th - c.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); c.heading += d * k; c.spin = (c.flags & 1) ? (c.spin || 0) + 14 * dt : 0;
+  }
+  const W = innerWidth, H = innerHeight, top = 46, bot = 60, usableW = W * .78, usableH = H - top - bot;
+  const bw = t.bb[2] - t.bb[0], bh = t.bb[3] - t.bb[1], ppm = Math.min(usableW / bw, usableH / bh);
+  const cx = (t.bb[0] + t.bb[2]) / 2, cy = (t.bb[1] + t.bb[3]) / 2;
+  const view = { ppm, x: cx + (W / 2 - usableW / 2) / ppm, y: cy - (top + usableH / 2 - H / 2) / ppm, labelPx: Math.max(13, Math.min(22, H / 50)) };
+  const sess = { me: t.dummy, race: { cars: t.cars }, boxes: t.course.boxes, taken: new Set(liveM.bx || []), bananas: liveM.bn || [], rockets: liveM.rk || [] };
+  t.r.render(sess, null, view);
+}
+function hideTv() { tvOn = false; tvHidden = false; $('tv').classList.add('hidden'); if (authed) $('main').classList.remove('hidden'); if (!$('podium').classList.contains('hidden')) $('main').classList.add('hidden'); }
+$('tvShow').onclick = () => { tvHidden = false; if (liveM) tvState(liveM); };
+$('tvEnd').onclick = $('endBtn').onclick;
+$('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); };
+document.querySelectorAll('.fxb').forEach(b => b.onclick = () => {
+  net.send({ t: 'fx', k: b.dataset.fx }); b.disabled = true; setTimeout(() => b.disabled = false, 6000);
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && tvOn) { tvHidden = true; tvOn = false; $('tv').classList.add('hidden'); $('main').classList.remove('hidden'); } });
 </script>
 </body>
 </html>

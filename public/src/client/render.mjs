@@ -46,8 +46,8 @@ export function createRenderer(canvas, world, course) {
     return dpr;
   }
 
-  function drawCar(c, color, label, mine) {
-    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.heading + (c.spin || 0));
+  function drawCar(c, color, label, mine, sc = 1, labelPx = 0) {
+    ctx.save(); ctx.translate(c.x, c.y); ctx.scale(sc, sc); ctx.rotate(c.heading + (c.spin || 0));
     const L = CAR.length, W = CAR.width;
     if (c.boostT > 0 || (c.flags & 2)) { const f = 1.6 + Math.random() * 1.2; ctx.fillStyle = 'rgba(255,170,30,.9)'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * .3); ctx.lineTo(-L / 2 - f, 0); ctx.lineTo(-L / 2, W * .3); ctx.fill(); ctx.fillStyle = 'rgba(255,240,150,.95)'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * .15); ctx.lineTo(-L / 2 - f * .55, 0); ctx.lineTo(-L / 2, W * .15); ctx.fill(); }
     if (c.kind && c.kind !== 'auto') drawVehicle(ctx, c.kind, color, c);
@@ -63,8 +63,9 @@ export function createRenderer(canvas, world, course) {
     }
     ctx.restore();
     if (label) {
-      ctx.save(); ctx.translate(c.x, c.y - 3.2); ctx.font = 'bold 1.6px system-ui, Arial'; ctx.textAlign = 'center';
-      ctx.lineWidth = .35; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(label, 0, 0);
+      const fs = labelPx ? labelPx / cam.ppm : 1.6;
+      ctx.save(); ctx.translate(c.x, c.y - 3.2 * sc); ctx.font = `bold ${fs}px system-ui, Arial`; ctx.textAlign = 'center';
+      ctx.lineWidth = fs * .22; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(label, 0, 0);
       ctx.fillStyle = mine ? '#ffd54f' : '#fff'; ctx.fillText(label, 0, 0); ctx.restore();
     }
   }
@@ -78,15 +79,18 @@ export function createRenderer(canvas, world, course) {
     ctx.restore();
   }
 
-  function render(session, hudInfo) {
+  function render(session, hudInfo, view) {
     const dpr = resize(), car = session.me;
     // Kamera: folgt dem Auto, Zoom nimmt mit Tempo ab
-    const sp = Math.min(Math.hypot(car.vx, car.vy) / 31, 1);
-    const targetPpm = (innerHeight / (80 + 55 * sp));
-    cam.ppm += (targetPpm - cam.ppm) * 0.05;
-    const lx = car.x + car.vx * 0.35, ly = car.y + car.vy * 0.35;
-    cam.x += (lx - cam.x) * 0.15; cam.y += (ly - cam.y) * 0.15;
-    if (!cam.init) { cam.x = car.x; cam.y = car.y; cam.init = true; }
+    if (view) { cam.x = view.x; cam.y = view.y; cam.ppm = view.ppm; cam.init = true; }       // Tafel-Ansicht: feste Kamera über der ganzen Strecke
+    else {
+      const sp = Math.min(Math.hypot(car.vx, car.vy) / 31, 1);
+      const targetPpm = (innerHeight / (80 + 55 * sp));
+      cam.ppm += (targetPpm - cam.ppm) * 0.05;
+      const lx = car.x + car.vx * 0.35, ly = car.y + car.vy * 0.35;
+      cam.x += (lx - cam.x) * 0.15; cam.y += (ly - cam.y) * 0.15;
+      if (!cam.init) { cam.x = car.x; cam.y = car.y; cam.init = true; }
+    }
     const k = cam.ppm * dpr, W = canvas.width, H = canvas.height;
     const vx0 = cam.x - W / 2 / k, vx1 = cam.x + W / 2 / k, vy0 = cam.y - H / 2 / k, vy1 = cam.y + H / 2 / k;
 
@@ -170,7 +174,7 @@ export function createRenderer(canvas, world, course) {
     // Straßennamen
     const px = cam.ppm;
     for (const l of world.labels) {
-      if (l.size * px < 7) continue;
+      if (l.size * px < (view ? 3.5 : 7)) continue;
       if (l.x < vx0 - 40 || l.x > vx1 + 40 || l.y < vy0 - 40 || l.y > vy1 + 40) continue;
       ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.ang);
       ctx.font = `bold ${l.size * 0.8}px system-ui, Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -195,8 +199,13 @@ export function createRenderer(canvas, world, course) {
       for (const r of session.rockets) { ctx.save(); ctx.translate(r[0], r[1]); ctx.rotate(r[2]); ctx.fillStyle = 'rgba(255,140,0,.85)'; ctx.beginPath(); ctx.moveTo(-1.2, -.5); ctx.lineTo(-3 - Math.random(), 0); ctx.lineTo(-1.2, .5); ctx.fill(); ctx.fillStyle = '#e0e0e0'; ctx.beginPath(); ctx.roundRect(-1.4, -.6, 2.8, 1.2, .5); ctx.fill(); ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(1.4, 0, .6, 0, 7); ctx.fill(); ctx.restore(); }
       ctx.textBaseline = 'alphabetic';
     }
-    for (const c of session.race.cars.values()) if (c !== session.me) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false);
-    drawCar(session.me, session.me.color || '#e53935', session.me.name ?? '', true);
+    if (view) {
+      const sc = Math.max(1, 22 / (CAR.length * cam.ppm));       // Fahrzeuge vergrößert, damit man sie auf der Tafel erkennt
+      for (const c of session.race.cars.values()) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false, sc, view.labelPx || 15);
+    } else {
+      for (const c of session.race.cars.values()) if (c !== session.me) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false);
+      drawCar(session.me, session.me.color || '#e53935', session.me.name ?? '', true);
+    }
 
     if (debug) drawDebug();
     return cam;

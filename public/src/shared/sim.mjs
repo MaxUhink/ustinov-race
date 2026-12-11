@@ -43,13 +43,14 @@ export function stepCar(car, input, dt, world) {
   const boost = car.boostT > 0; if (boost) car.boostT -= dt;
   const stunned = car.stunT > 0;
   if (stunned) { car.stunT -= dt; car.spin = (car.spin || 0) + 14 * dt; input = NO_INPUT; car.vx -= car.vx * 2.2 * dt; car.vy -= car.vy * 2.2 * dt; } else car.spin = 0;
-  const maxv = (car.onRoad ? P.maxSpeed : P.maxSpeedGrass) * (boost ? 1.45 : 1);
+  const mul = car.mulT > 0 ? (car.mulT -= dt, car.mul || 1) : 1;      // Lehrer-Effekt: Tempo ×2 / ×0,5
+  const maxv = (car.onRoad ? P.maxSpeed : P.maxSpeedGrass) * (boost ? 1.45 : 1) * mul;
   let fx = Math.cos(car.heading), fy = Math.sin(car.heading);
   let vf = car.vx * fx + car.vy * fy, vl = -car.vx * fy + car.vy * fx;
 
   if (input.throttle > 0) {
     if (vf < -0.5) vf += P.brake * dt;
-    else if (vf < maxv) vf += P.accel * (boost ? 2.6 : 1) * input.throttle * (1 - Math.max(vf, 0) / maxv) * dt;
+    else if (vf < maxv) vf += P.accel * (boost ? 2.6 : 1) * Math.max(mul, 1) * input.throttle * (1 - Math.max(vf, 0) / maxv) * dt;
   } else if (input.brake > 0) {
     if (vf > 0.5) vf -= P.brake * input.brake * dt; else vf = Math.max(vf - P.reverseAccel * dt, -P.maxReverse);
   } else {

@@ -9,7 +9,7 @@ import { ITEM, ITEMS, placeBoxes } from '../public/src/shared/items.mjs';
 
 export const COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#1e88e5', '#8e24aa', '#ec407a', '#6d4c41', '#eceff1', '#212121', '#7cb342'];
 const COUNTDOWN = 3, MAX_PLAYERS = 40, FINISH_TIMEOUT = 120;   // s nach dem ersten Zieleinlauf, dann werden Nachzügler gewertet (DNF)
-const MAX_SPEED = 60, JUMP_SLACK = 8;                          // Plausibilitätsprüfung der gemeldeten Positionen
+const MAX_SPEED = 90, JUMP_SLACK = 8;                          // Plausibilitätsprüfung der gemeldeten Positionen
 
 export const KINDS = ['auto', 'moto', 'bike', 'horse'];
 const cleanName = s => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
@@ -108,9 +108,22 @@ export class Room {
       const p = this.players.get(m.id); if (!p) return;
       p.conn?.send({ t: 'kicked' }); try { p.conn?.close?.(); } catch {}
       this.players.delete(p.id); this.broadcastLobby(); this.checkEnd();
-    } else if (m.t === 'start') this.start();
+    } else if (m.t === 'fx') this.hostFx(m.k);
+    else if (m.t === 'start') this.start();
     else if (m.t === 'end' && (this.phase === 'running' || this.phase === 'countdown')) this.finishRace(true);
     else if (m.t === 'lobby' && (this.phase === 'finished' || this.phase === 'countdown' || this.phase === 'running')) this.toLobby();
+  }
+
+  hostFx(k) {                 // Spezialeffekte der Lehrkraft für alle Fahrer
+    if (this.phase !== 'running') return;
+    const racers = [...this.players.values()].filter(p => p.car && !p.car.finished);
+    if (k === 'fast' || k === 'slow') {
+      const mul = k === 'fast' ? 2 : 0.5, d = k === 'fast' ? 5 : 3;
+      for (const p of racers) p.conn?.send({ t: 'fx', k: 'mass', mul, d });
+    } else if (k === 'rockets') {
+      for (const p of racers) { p.item = 'rocket'; p.conn?.send({ t: 'ev', k: 'pick', item: 'rocket' }); }
+    } else return;
+    this.log(`Lehrer-Effekt: ${k}`);
   }
 
   start() {
@@ -241,7 +254,7 @@ export class Room {
     }
     if (this.hosts.size) {
       const board = order.map(p => ({ id: p.id, name: p.name, color: p.color, kind: p.kind, lap: p.car.lap, fin: p.car.finished, best: p.car.best, on: p.connected }));
-      for (const h of this.hosts) h.send({ ...base, cars: [], board });
+      for (const h of this.hosts) h.send({ ...base, board });
     }
   }
 

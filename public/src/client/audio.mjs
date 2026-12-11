@@ -11,8 +11,32 @@ export function createAudio() {
     g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     o.connect(g).connect(c.destination); o.start(t0); o.stop(t0 + dur + 0.05);
   }
+  let music = null;
+  const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
+  function playMusic() {            // kurze Siegerfanfare mit Bass, zweimal, dann Ausklingen (~17 s)
+    const c = get(); if (!c || muted || c.state !== 'running') return;
+    stopMusic();
+    const master = c.createGain(); master.gain.value = 0.9; master.connect(c.destination); music = master;
+    const B = 0.5, t0 = c.currentTime + 0.1;
+    const mel = [[72,.5],[76,.5],[79,.5],[84,1.5],[83,.5],[79,.5],[76,.5],[79,1.5],[77,.5],[81,.5],[84,.5],[89,1.5],[88,.5],[84,.5],[81,.5],[84,1]];
+    const bass = [[48,2],[48,2],[55,2],[48,2],[53,2],[53,2],[55,2],[48,2]];
+    const note = (n, st, d, type, vol) => {
+      const o = c.createOscillator(), g = c.createGain(), t = t0 + st * B;
+      o.type = type; o.frequency.value = mtof(n);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d * B * 0.95);
+      o.connect(g).connect(master); o.start(t); o.stop(t + d * B + 0.05);
+    };
+    for (let rep = 0; rep < 2; rep++) {
+      const off = rep * 16;
+      let s = off; for (const [n, d] of mel) { note(n, s, d, 'square', 0.12); note(n - 12, s, d, 'triangle', 0.10); s += d; }
+      s = off; for (const [n, d] of bass) { note(n, s, d, 'triangle', 0.22); s += d; }
+      s = off + 15; for (const n of [72, 76, 79, 84]) note(n, s, 1.2, 'triangle', 0.14);
+    }
+    master.gain.setValueAtTime(0.9, t0 + 31 * B); master.gain.linearRampToValueAtTime(0.0001, t0 + 33 * B);
+  }
+  function stopMusic() { if (music) { try { music.gain.cancelScheduledValues(0); music.gain.value = 0; music.disconnect(); } catch {} music = null; } }
   return {
-    unlock,
+    unlock, playMusic, stopMusic,
     get muted() { return muted; },
     toggle() { muted = !muted; localStorage.setItem('ur-mute', muted ? '1' : '0'); return muted; },
     countdown() { tone(440, 0, 0.22, { vol: 0.2 }); },                                           // 3 – 2 – 1

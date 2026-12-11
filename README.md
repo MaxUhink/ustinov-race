@@ -72,3 +72,7 @@ Blasen mit Symbol liegen am Fahrbahnrand (alle ca. 120 m links und rechts, nach 
 ⚡ Boost (3 s) · 🚀 Rakete (zielsuchend auf den nächsten Fahrer vor dir, 1 s betäubt; niemand vor dir = Item bleibt) · 🌑 Sonnenfinsternis (Bildschirm aller anderen 0,5 s schwarz) · 🍌 Banane (liegt auf der Strecke, lenkt den Fahrer um 45° ab).
 Regeln und Zahlen: `public/src/shared/items.mjs`, Server-Logik in `server/room.mjs`, Test `test/items.mjs`.
 Straßen sind doppelt so breit wie in Wirklichkeit (`ROAD_SCALE` in `config.mjs`).
+
+## Tafelansicht und Lehrer-Effekte (host.html)
+Sobald das Rennen startet, zeigt die Host-Seite die ganze Strecke von oben mit allen Fahrern (Live-Position, Name) und der Platzierungsliste (Vollbild: ⛶, Esc = zurück zur Rennleitung).
+Unten: ⏩ Doppeltes Tempo (5 s), 🐌 Halbes Tempo (3 s), 🚀 Raketen für alle, ⏹ Rennen beenden. Die Siegerehrung erscheint mit Musik auch auf dem Host (Ton am Tafelrechner einschalten).

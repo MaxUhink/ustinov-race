@@ -59,6 +59,7 @@ function onFx(m) {
     else if (m.k === 'hit') { audio.hit(); toast(`🚀 Treffer bei ${m.who}!`); }
   } else if (m.t === 'fx') {
     if (m.k === 'boost') { audio.boost(); toast('⚡ Boost!'); }
+    else if (m.k === 'mass') { m.mul > 1 ? audio.boost() : audio.dark(); toast(m.mul > 1 ? '⏩ Doppeltes Tempo – Lehrer-Effekt!' : '🐌 Halbes Tempo – Lehrer-Effekt!'); }
     else if (m.k === 'stun') { audio.hit(); toast(`💫 ${m.by} hat dich erwischt!`); }
     else if (m.k === 'deflect') { audio.slip(); toast(`🍌 Ausgerutscht! (Banane von ${m.by})`); }
     else if (m.k === 'eclipse') { audio.dark(); const d = $('dark'); d.classList.remove('hidden'); setTimeout(() => d.classList.add('hidden'), m.d * 1000); }

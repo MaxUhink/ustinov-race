@@ -83,6 +83,7 @@ export class NetSession {
     if (m.t === 'fx') {
       if (m.k === 'boost') me.boostT = m.d;
       else if (m.k === 'stun') me.stunT = m.d;
+      else if (m.k === 'mass') { me.mul = m.mul; me.mulT = m.d; }
       else if (m.k === 'deflect') { const c = Math.cos(m.a), s = Math.sin(m.a); me.heading += m.a; const vx = me.vx * c - me.vy * s, vy = me.vx * s + me.vy * c; me.vx = vx * 0.85; me.vy = vy * 0.85; }
     }
     this.onFx && this.onFx(m);
