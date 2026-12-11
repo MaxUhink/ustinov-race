@@ -63,3 +63,26 @@ room.message(host, { t: 'resetTotals' }); ok(last(host, 'lobby').total.length ==
   const lim = last(ps[2], 's').lim; ok(lim >= 30 && lim <= 90, `Hälfte auf der zweiten Hälfte der letzten Runde: Zeitlimit ${lim} s`);
   room2.tick(lim + 1); ok(room2.phase === 'finished', 'Nach Ablauf des Zeitlimits endet das Rennen automatisch');
 }
+// Rammbock, Item-Wiedererscheinen, Stufen, Siegerspruch
+{
+  const room3 = new Room(() => buildWorld(map), { hostPassword: 'x' });
+  const c3 = () => { const c = { q: [], send: m => c.q.push(m), close() {} }; room3.connect(c); return c; };
+  const h3 = c3(); room3.message(h3, { t: 'host', pass: 'x' });
+  const a = c3(); room3.message(a, { t: 'join', name: 'Ana', token: 'r0', say: 'Hallo Welt' });
+  const bb = c3(); room3.message(bb, { t: 'join', name: 'Bo', token: 'r1' });
+  ok(last(h3, 'lobby').players[0].say === 'Hallo Welt' && !last(a, 'lobby').players[0].say, 'Spruch sehen nur die Lehrkraft (vor Freigabe)');
+  room3.message(h3, { t: 'setup', course: 'kurz', laps: 1, obstacles: 'wenig', items: 'viel' }); room3.message(h3, { t: 'start' }); room3.tick(4);
+  ok(room3.course.barriers.length === 6 && room3.boxes.length === 20, `Stufen: wenig Hindernisse (${room3.course.barriers.length}), viel Items (${room3.boxes.length})`);
+  ok(last(a, 'start').obstacles === 'wenig' && last(a, 'start').items === 'viel', 'Clients bekommen die Stufen beim Start');
+  const A = [...room3.players.values()][0]; A.item = 'ram'; room3.message(a, { t: 'use' }); room3.tick(0.07);
+  ok(last(a, 'fx')?.k === 'ram' && last(a, 'fx').d === 3, 'Rammbock: 3 s aktiv');
+  ok((last(bb, 's').cars.find(c => c[0] === A.id)[6] & 8) === 8, 'Andere sehen den aktiven Rammbock');
+  const box = room3.boxes.find(b => b.type !== 'eclipse'); A.car.x = box.x; A.car.y = box.y; room3.pickups(A, box.x, box.y);
+  ok(Math.abs(room3.taken.get(box.id) - room3.race.time - 5) < 0.01, 'Eingesammelte Box erscheint nach 5 s wieder');
+  room3.message(h3, { t: 'end' }); ok(!last(a, 'results').list.find(e => e.name === 'Ana').say, 'Ohne Freigabe kein Spruch bei der Siegerehrung');
+  room3.message(h3, { t: 'lobby' }); room3.message(h3, { t: 'say', id: A.id, ok: true });
+  room3.message(h3, { t: 'start' }); room3.tick(4); A.car.finished = { place: 1, time: 30 }; room3.message(h3, { t: 'end' });
+  ok(last(a, 'results').list.find(e => e.name === 'Ana').say === 'Hallo Welt', 'Freigegebener Spruch erscheint bei der Siegerehrung');
+  room3.message(h3, { t: 'lobby' }); room3.message(a, { t: 'profile', say: 'Neuer Spruch' });
+  ok(last(h3, 'lobby').players.find(p => p.name === 'Ana').sayOk === false, 'Geänderter Spruch muss neu freigegeben werden');
+}

@@ -12,7 +12,7 @@ await new Promise(r => srv.stdout.on('data', d => String(d).includes('Lehrkraft'
 const ok = (c, m) => { console.log((c ? 'OK   ' : 'FEHL ') + m); if (!c) process.exitCode = 1; };
 const world = buildWorld(JSON.parse(fs.readFileSync('public/map_data.json', 'utf8'))), course = buildCourse(world, courseConfig('kurz')), boxes = placeBoxes(course, world), L = course.route.length;
 ok(boxes.length >= 10, `${boxes.length} Boxen auf der Strecke`);
-const kinds = new Set(boxes.map(b => b.type)); ok(kinds.size === 3 && boxes.filter(b => b.type === 'eclipse').length === 1, 'alle 3 Item-Arten, genau eine Sonnenfinsternis-Box');
+const kinds = new Set(boxes.map(b => b.type)); ok(kinds.size === 4 && boxes.filter(b => b.type === 'eclipse').length === 1, 'alle 4 Item-Arten (inkl. Rammbock), genau eine Sonnenfinsternis-Box');
 
 // Position jeder Box relativ zur Route (s, seitlicher Abstand)
 const rel = b => { let best = null; for (let s = 0; s < L; s += 0.5) { const p = course.route.pointAt(s), d = Math.hypot(b.x - p.x, b.y - p.y); if (!best || d < best.d) best = { s, d, lat: (b.x - p.x) * -p.ty + (b.y - p.y) * p.tx }; } return best; };

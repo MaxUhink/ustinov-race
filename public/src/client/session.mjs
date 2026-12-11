@@ -30,7 +30,7 @@ export class NetSession {
     }
     this.me = this.race.cars.get(localId); this.mark = performance.now(); this.base = { countdown, time: 0 };
     this.me.tx = this.me.x; this.me.ty = this.me.y;
-    this.boxes = placeBoxes(course, world); this.taken = new Set(); this.rockets = []; this.item = null; this.useLock = 0; this.onFx = null; this.openB = []; this.openSet = new Set(); this.limit = null;
+    this.boxes = placeBoxes(course, world, course.itemLevel || 'mittel'); this.taken = new Set(); this.rockets = []; this.item = null; this.useLock = 0; this.onFx = null; this.openB = []; this.openSet = new Set(); this.limit = null;
   }
   update(frameDt, input) {
     const r = this.race, now = performance.now(), el = (now - this.mark) / 1000;
@@ -42,7 +42,9 @@ export class NetSession {
       const i = this.me.touched; this.me.touched = undefined;
       if (running && !this.me.finished && !this.openSet.has(i) && !(this.touchLock?.[i] > now)) { (this.touchLock ||= {})[i] = now + 3500; this.send({ t: 'bh', i }); }
     }
-    if (this.bumpT > 0) { this.bumpT -= frameDt; if (running && !this.me.finished) this.bump(); }
+    if (this.me.ramT > 0) this.me.ramT -= frameDt;
+    if (this.bumpT > 0) { this.bumpT -= frameDt; if (running && !this.me.finished && !(this.me.ramT > 0)) this.bump(); }
+    if (running && !this.me.finished && !(this.me.ramT > 0)) this.rammed();
     for (const c of r.cars.values()) {          // andere Autos: zum letzten bekannten Stand (+ Bewegung) hinziehen
       if (c === this.me || c.tx === undefined) continue;
       const age = Math.min((now - c.tAt) / 1000, 0.4), k = Math.min(1, frameDt * 10);
@@ -91,6 +93,7 @@ export class NetSession {
       else if (m.k === 'stun') me.stunT = m.d;
       else if (m.k === 'mass') { me.mul = m.mul; me.mulT = m.d; }
       else if (m.k === 'bump') this.bumpT = m.d;
+      else if (m.k === 'ram') me.ramT = m.d;
     }
     this.onFx && this.onFx(m);
   }
@@ -106,6 +109,20 @@ export class NetSession {
       const rel = (me.vx - (c.vx || 0)) * nx + (me.vy - (c.vy || 0)) * ny;     // < 0: aufeinander zu
       if (rel < 0) { const j = -rel * 0.9 + 2; me.vx += nx * j; me.vy += ny * j; }
       else { me.vx += nx * 2; me.vy += ny * 2; }
+    }
+  }
+  rammed() {            // Rammbock: Fahrzeuge mit aktivem Rammbock schieben mich kräftig weg (sie selbst werden nicht geschoben)
+    const me = this.me, R2 = 4.0;
+    for (const c of this.race.cars.values()) {
+      if (c === me || !(c.flags & 8) || c.tx === undefined) continue;
+      let dx = me.x - c.x, dy = me.y - c.y, d = Math.hypot(dx, dy);
+      if (d >= R2) continue;
+      if (d < 0.01) { dx = -Math.sin(c.heading); dy = Math.cos(c.heading); d = 1; }
+      const nx = dx / d, ny = dy / d;
+      me.x += nx * (R2 - d); me.y += ny * (R2 - d);
+      const rel = (me.vx - (c.vx || 0)) * nx + (me.vy - (c.vy || 0)) * ny;
+      const j = Math.max(0, -rel) * 1.3 + 9; me.vx += nx * j; me.vy += ny * j;
+      if (!this._ramHit || performance.now() > this._ramHit) { this._ramHit = performance.now() + 800; this.onFx?.({ t: 'ev', k: 'rammed', by: c.name }); }
     }
   }
   setInfo(p) {          // Name/Farbe/Fahrzeug eines Spielers (neu beigetreten oder umbenannt)

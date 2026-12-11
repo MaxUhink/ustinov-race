@@ -48,7 +48,7 @@
   body.touch.swap.c-pad .item { left: auto; right: 14px; }
   body.touch.c-finger .item { right: 14px; bottom: 14px; }
   body.touch .item small { display: none; } body.c-mouse .item small::after { content: ""; }
-  .sel { width: 100%; padding: 10px; border-radius: 10px; border: 0; font: 600 15px system-ui, Arial; background: #fff; color: #1b2a3d; }
+  .ctrlsel { width: 100%; padding: 10px; border-radius: 10px; border: 0; font: 600 15px system-ui, Arial; background: #fff; color: #1b2a3d; }
   #wheel { position: fixed; z-index: 5; display: none; left: 14px; bottom: 14px; width: min(38vw, 200px); height: min(38vw, 200px); touch-action: none; user-select: none; -webkit-user-select: none; }
   #wheel svg { width: 100%; height: 100%; pointer-events: none; }
   body.touch.c-wheel #wheel { display: block; }
@@ -98,14 +98,28 @@
 <div id="src"></div>
 <div id="lobby" class="panel hidden"><div class="card">
   <div class="logoPlate"><img src="assets/pug-logo.png" alt="Peter-Ustinov-Gesamtschule"></div>
-  <div class="mentor"><img src="assets/ustinov.jpg" alt="Sir Peter Ustinov"><div class="bubble"><div id="quote"></div><small>– Sir Peter Ustinov (1921–2004), Namensgeber unserer Schule · frei übersetzt</small></div></div>
+  <div class="mentor"><img src="assets/ustinov.jpg" alt="Sir Peter Ustinov"><div class="bubble"><div id="quote"></div><small>Sir Peter Ustinov (1921–2004), Namensgeber unserer Schule · augenzwinkernder Spielgruß, kein echtes Zitat</small></div></div>
   <div id="motto" class="motto"></div>
+  <details class="infobox"><summary>🎁 Items und Effekte auf der Strecke – kurz erklärt</summary>
+    <p class="muted" style="margin:6px 0">Blasen am Straßenrand einsammeln, dann mit dem Item-Knopf (PC: Leertaste) einsetzen. Es gilt immer nur das zuletzt eingesammelte Item.</p>
+    <ul>
+      <li><b>⚡ Boost</b> – 3 s lang deutlich schneller.</li>
+      <li><b>🚀 Rakete</b> – fliegt zum nächsten Fahrzeug vor dir und lässt es 1 s schleudern. Ist niemand vor dir, behältst du sie.</li>
+      <li><b>🌑 Sonnenfinsternis</b> – alle anderen sehen ½ s lang nichts. Gibt es nur einmal pro Strecke, immer an derselben Stelle.</li>
+      <li><b>🐏 Rammbock</b> – 3 s lang schiebst du andere weg, dich selbst kann niemand wegschieben.</li>
+      <li><b>🚧 PUG-Absperrung</b> – wer sie berührt, öffnet sie für 3 s für alle anderen.</li>
+      <li><b>🐇 Aufholjagd / 🐢 Führungs-Bremse</b> – die Letzten sind etwas schneller, die ersten drei etwas langsamer.</li>
+      <li><b>Lehrer-Effekte</b> – ⏩ doppeltes Tempo, 🐌 halbes Tempo, 🚀 Raketen für alle, 💥 Rempeln (alle prallen voneinander ab).</li>
+    </ul>
+  </details>
   <div id="joinBox">
     <h1>🏎️ Ustinov-Rennen</h1><p>Gib deinen Namen ein und wähle eine Farbe.</p>
     <h2>Dein Name</h2><input id="nameIn" type="text" maxlength="14" placeholder="Name" autocomplete="off" autocapitalize="words">
     <h2>Deine Farbe</h2><div id="swatches" class="swatches"></div>
     <h2>Dein Fahrzeug</h2><div id="kinds" class="kinds"></div>
-    <h2>Steuerung</h2><select id="ctrl1" class="sel"></select>
+    <h2>Dein Siegerspruch (optional)</h2><input id="sayIn" type="text" maxlength="40" placeholder="z. B. Hat jemand meine Rücklichter gesehen?" autocomplete="off">
+    <p class="muted" style="margin:4px 0 0">Erscheint bei der Siegerehrung, wenn du unter die ersten drei kommst – erst nachdem die Lehrkraft ihn freigegeben hat.</p>
+    <h2>Steuerung</h2><select id="ctrl1" class="ctrlsel"></select>
     <label class="chk swapRow"><input type="checkbox" id="swap"> Seiten tauschen (Lenken rechts, Gas/Bremse/Item links)</label>
     <label class="chk"><input type="checkbox" id="rot1" checked> Karte dreht sich mit dem Fahrzeug</label>
     <button id="joinBtn" class="btn" disabled>Verbinde …</button>
@@ -115,7 +129,8 @@
     <h1 id="waitTitle">Warte auf den Start</h1><p id="waitInfo">Die Lehrkraft startet das Rennen, sobald alle da sind.</p>
     <h2>Dein Name und Farbe</h2><input id="nameIn2" type="text" maxlength="14" autocomplete="off"><div id="swatches2" class="swatches" style="margin-top:10px"></div>
     <div id="kinds2" class="kinds" style="margin-top:10px"></div>
-    <h2>Steuerung</h2><select id="ctrl2" class="sel"></select>
+    <h2>Dein Siegerspruch</h2><input id="sayIn2" type="text" maxlength="40" placeholder="optional, wird von der Lehrkraft freigegeben" autocomplete="off">
+    <h2>Steuerung</h2><select id="ctrl2" class="ctrlsel"></select>
     <label class="chk swapRow"><input type="checkbox" id="swap2"> Seiten tauschen (Lenken rechts, Gas/Bremse/Item links)</label>
     <label class="chk"><input type="checkbox" id="rot2" checked> Karte dreht sich mit dem Fahrzeug</label>
     <h2>In der Lobby (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>

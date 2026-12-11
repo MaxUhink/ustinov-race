@@ -10,7 +10,7 @@ import { createNet } from './net.mjs';
 import { showPodium, fmtTime as fmt } from './podium.mjs';
 import { createAudio } from './audio.mjs';
 import { KINDS } from './vehicles.mjs';
-import { QUOTES, MOTTOS } from './ustinov.mjs';
+import { GREETINGS, MOTTOS } from './ustinov.mjs';
 import { ITEMS, placeBoxes } from '../shared/items.mjs';
 const audio = createAudio();
 
@@ -70,10 +70,12 @@ function onFx(m) {
   if (m.t === 'ev') {
     if (m.k === 'pick') { audio.pick(); toast(`${ITEMS[m.item].icon} ${ITEMS[m.item].name}  –  ${document.body.classList.contains('touch') ? 'Knopf drücken' : document.body.classList.contains('c-mouse') ? 'Mausrad klicken' : 'Leertaste drücken'}`); }
     else if (m.k === 'notarget') toast('🚀 Niemand vor dir!');
+    else if (m.k === 'rammed') { audio.hit(); toast(`🐏 ${m.by} hat dich weggerammt!`); }
     else if (m.k === 'opened') toast('🚧 Absperrung berührt – die anderen dürfen 3 s durchfahren!');
     else if (m.k === 'hit') { audio.hit(); toast(`🚀 Treffer bei ${m.who}!`); }
   } else if (m.t === 'fx') {
     if (m.k === 'boost') { audio.boost(); toast('⚡ Boost!'); }
+    else if (m.k === 'ram') { audio.boost(); toast('🐏 Rammbock – 3 s lang alle wegschieben!'); }
     else if (m.k === 'bump') { audio.hit(); toast('💥 Rempeln erlaubt – 3 Sekunden!'); }
     else if (m.k === 'mass') { m.mul > 1 ? audio.boost() : audio.dark(); toast(m.mul > 1 ? '⏩ Doppeltes Tempo – Lehrer-Effekt!' : '🐌 Halbes Tempo – Lehrer-Effekt!'); }
     else if (m.k === 'stun') { audio.hit(); toast(`💫 ${m.by} hat dich erwischt!`); }
@@ -113,10 +115,11 @@ function drawBoard(s) {
   }
   el.innerHTML = html; el.classList.remove('hidden');
 }
-function courseById(id) {
-  // jede Strecke mit eigener Welt (der Kursbau fügt Absperrungen als Hindernisse hinzu)
-  if (!state.courseCache.has(id)) { const world = buildWorld(state.map); const c = buildCourse(world, courseConfig(id)); c.world = world; state.courseCache.set(id, c); }
-  return state.courseCache.get(id);
+function courseById(id, obstacles = 'mittel') {
+  // jede Strecke (und Hindernis-Menge) mit eigener Welt (der Kursbau fügt Absperrungen als Hindernisse hinzu)
+  const key = id + ':' + obstacles;
+  if (!state.courseCache.has(key)) { const world = buildWorld(state.map); const c = buildCourse(world, { ...courseConfig(id), obstacles }); c.world = world; state.courseCache.set(key, c); }
+  return state.courseCache.get(key);
 }
 function setupGame(course) {
   state.course = course; state.world = course.world;
@@ -179,9 +182,9 @@ function startSolo() {
 function rotateTexts() {
   const q = $('quote'), m = $('motto'); let i = 0, j = 0;
   const show = (el, t) => { el.style.opacity = 0; setTimeout(() => { el.textContent = t; el.style.opacity = 1; }, 400); };
-  q.textContent = '„' + QUOTES[0] + '“'; m.textContent = MOTTOS[0];
+  q.textContent = GREETINGS[0]; m.textContent = MOTTOS[0];
   setInterval(() => { j = (j + 1) % MOTTOS.length; show(m, MOTTOS[j]); }, 5000);
-  setInterval(() => { i = (i + 1) % QUOTES.length; show(q, '„' + QUOTES[i] + '“'); }, 10000);
+  setInterval(() => { i = (i + 1) % GREETINGS.length; show(q, GREETINGS[i]); }, 9000);
 }
 function startOnline() {
   rotateTexts();
@@ -190,6 +193,8 @@ function startOnline() {
   let swapOn = localStorage.getItem('ur-swap') === '1'; document.body.classList.toggle('swap', swapOn);
   let courses = [], colors = FALLBACK_COLORS, myColor = localStorage.getItem('ur-color') || FALLBACK_COLORS[Math.floor(Math.random() * 6)], joined = false, lobbyMsg = null, raceNo = 0;
   $('nameIn').value = localStorage.getItem('ur-name') || '';
+  $('sayIn').value = $('sayIn2').value = localStorage.getItem('ur-say') || '';
+  for (const id of ['sayIn', 'sayIn2']) $(id).onchange = e => { const v = e.target.value.trim(); $('sayIn').value = $('sayIn2').value = v; localStorage.setItem('ur-say', v); if (joined) net.send({ t: 'profile', say: v }); };
   // Token bleibt im Browser gespeichert: wer den Browser schließt und wiederkommt, bekommt sein Fahrzeug und seine Punkte zurück
   let token = localStorage.getItem('ur-token') || sessionStorage.getItem('ur-token') || (Math.random().toString(36).slice(2) + Date.now().toString(36));
   localStorage.setItem('ur-token', token);
@@ -248,7 +253,7 @@ function startOnline() {
       $('joinErr').innerHTML = 'Der Spielserver ist nicht erreichbar (evtl. startet er gerade – kurz warten und Seite neu laden). <a href="?solo" style="color:#ffd54f">Alleine fahren</a>';
     }
   });
-  const sendJoin = () => net.send({ t: 'join', name: $('nameIn').value.trim() || 'Fahrer', color: myColor, kind: myKind, token });
+  const sendJoin = () => net.send({ t: 'join', name: $('nameIn').value.trim() || 'Fahrer', color: myColor, kind: myKind, token, say: $('sayIn').value.trim() });
   $('joinBtn').onclick = () => { const n = $('nameIn').value.trim(); if (!n) { $('joinErr').textContent = 'Bitte einen Namen eingeben.'; return; } localStorage.setItem('ur-name', n); $('joinErr').textContent = ''; sendJoin(); };
   $('nameIn').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
   $('nameIn2').onchange = () => { const n = $('nameIn2').value.trim(); if (n) { localStorage.setItem('ur-name', n); net.send({ t: 'profile', name: n }); } };
@@ -256,8 +261,9 @@ function startOnline() {
   function onStart(m) {
     if (state.session && state.session.raceNo === m.no) return;           // erneute Verbindung während des Rennens
     state.podium?.stop(); state.podium = null;
-    let course; try { course = courseById(m.course); } catch (e) { return fail('Strecke konnte nicht gebaut werden: ' + e.message); }
-    if (m.sig !== `${course.gates.length}:${Math.round(course.route.length)}:${placeBoxes(course, course.world).length}`) return fail('Die Kartendaten dieses Geräts passen nicht zum Server. Bitte Seite neu laden (Karte: ' + state.source + ').');
+    let course; try { course = courseById(m.course, m.obstacles || 'mittel'); } catch (e) { return fail('Strecke konnte nicht gebaut werden: ' + e.message); }
+    course.itemLevel = m.items || 'mittel';
+    if (m.sig !== `${course.gates.length}:${Math.round(course.route.length)}:${course.barriers.length}:${placeBoxes(course, course.world, course.itemLevel).length}`) return fail('Die Kartendaten dieses Geräts passen nicht zum Server. Bitte Seite neu laden (Karte: ' + state.source + ').');
     setupGame(course); lobby.classList.add('hidden'); state.readInput.reset?.();
     state.session = new NetSession(state.world, course, state.myId, m.players, m.countdown, m.laps, o => net.send(o));
     state.session.raceNo = m.no; state.session.onFx = onFx; document.body.classList.remove('done'); document.body.classList.add('ingame'); lastItem = null; Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });

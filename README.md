@@ -4,8 +4,8 @@
 
 ## So läuft eine Stunde
 1. **Vorher:** `https://ustinov-rennen.onrender.com` einmal aufrufen (der kostenlose Server schläft nach Leerlauf und braucht ca. 1 min zum Aufwachen).
-2. **Lehrkraft (Tafel):** `/host.html` öffnen, Passwort eingeben, Strecke, Runden und ggf. Startaufstellung wählen. Der QR-Code führt die Schüler zum Spiel.
-3. **Schüler:** öffnen die Hauptadresse, geben Namen, Farbe und Fahrzeug ein (Auto, Motorrad, Fahrrad, Pferd – nur Aussehen) und warten in der Lobby. Optionen: Steuerungsart, Seiten tauschen, Karte dreht mit. Wer später kommt (oder den Browser geschlossen hat), steigt ins laufende Rennen ein – hinten bzw. mit seinem alten Fahrzeug.
+2. **Lehrkraft (Tafel):** `/host.html` öffnen, Passwort eingeben, Strecke, Runden, Hindernisse (wenig/mittel/viel), Item-Dichte (50/100/150 %) und ggf. Startaufstellung wählen. Siegersprüche freigeben (✓) oder löschen (✕) – nur freigegebene erscheinen bei der Siegerehrung der ersten drei. Der QR-Code führt die Schüler zum Spiel.
+3. **Schüler:** öffnen die Hauptadresse, geben Namen, Farbe, Fahrzeug (Auto, Sportwagen, Motorrad, E-Scooter, Fahrrad, Pferd, Eichhörnchen, Schnecke – nur Aussehen, alle fahren gleich) und optional einen Siegerspruch ein und warten in der Lobby. Optionen: Steuerungsart, Seiten tauschen, Karte dreht mit. Wer später kommt (oder den Browser geschlossen hat), steigt ins laufende Rennen ein – hinten bzw. mit seinem alten Fahrzeug.
 4. **Start:** Countdown 3-2-1. Die Tafel zeigt die ganze Strecke mit allen Fahrern live (⛶ = Vollbild, Esc = zurück zur Rennleitung).
 5. **Lehrer-Effekte während des Rennens:** ⏩ Doppeltes Tempo (5 s), 🐌 Halbes Tempo (3 s), 🚀 Raketen für alle, 💥 Rempeln (3 s: Fahrzeuge prallen voneinander ab), ⏹ Rennen beenden. In der Spielerliste: ✏️ umbenennen, ✕ entfernen.
 6. **Ende:** wenn alle im Ziel sind, die Lehrkraft beendet, oder automatisch per **Zeitlimit**: Sobald die Hälfte der Fahrer auf der zweiten Hälfte der letzten Runde (oder im Ziel) ist, läuft ein Countdown von 30–90 s (je nach Streckenlänge: ca. 35 s pro km), sichtbar bei allen und auf der Tafel. Spätestens 120 s nach dem ersten Zieleinlauf ist ebenfalls Schluss. Nachzügler werden nach Fortschritt gewertet. Wer im Ziel ist, sieht die Übersicht. Danach Siegerehrung (Platz 3, 2, 1) auf allen Geräten, auf der Tafel mit Musik, mit Rennergebnis, schnellster Runde und Gesamtwertung. „Neue Runde“ führt zurück zur Lobby.
@@ -24,7 +24,7 @@ Checkpoints müssen in Reihenfolge durchfahren werden; bis zu zwei verpasste Che
 - **Strecke:** durchgezogene gelbe Linie mit kleinen Richtungswinkeln, ein kleiner Pfeil nach jeder Kreuzung; die Minikarte dreht sich mit und zeigt Richtungspfeile.
 
 ## Items und Ausgleich
-- Blasen am Fahrbahnrand: ⚡ Boost (3 s) · 🚀 Rakete (zielsuchend auf den nächsten Fahrer vor dir, 1 s betäubt; niemand vor dir = Item bleibt) · 🌑 Sonnenfinsternis (nur eine Box auf der Strecke, immer am selben Ort, 10 s Wartezeit; Bildschirm aller anderen 0,5 s schwarz). Es gilt nur das zuletzt eingesammelte Item.
+- Blasen am Fahrbahnrand (eingesammelte erscheinen nach 5 s wieder): ⚡ Boost (3 s) · 🐏 Rammbock (3 s andere wegschieben, selbst nicht schiebbar) · 🚀 Rakete (zielsuchend auf den nächsten Fahrer vor dir, 1 s betäubt; niemand vor dir = Item bleibt) · 🌑 Sonnenfinsternis (nur eine Box auf der Strecke, immer am selben Ort, 10 s Wartezeit; Bildschirm aller anderen 0,5 s schwarz). Es gilt nur das zuletzt eingesammelte Item.
 - Ausgleich ab 15 s Rennzeit: die letzten ~20 % +30 % Tempo, die ersten drei (bei wenigen Spielern weniger) −10 %.
 - Zahlen: `public/src/shared/items.mjs`, Regeln: `server/room.mjs`.
 
@@ -46,5 +46,5 @@ test/                     npm test: Kollision, Raum mit 20 Spielern, Items, Lehr
 
 ## Datenschutz und Rechte
 - Spielernamen und Gesamtwertung liegen nur im Arbeitsspeicher des Servers (keine Datenbank; nach einem Neustart oder Einschlafen des Servers ist die Gesamtwertung weg). Im Browser wird nur eine zufällige Kennung gespeichert, damit man nach dem Schließen sein Fahrzeug zurückbekommt. Trotzdem besser Vornamen oder Spitznamen verwenden.
-- Logo: Peter-Ustinov-Gesamtschule. Porträtfoto: Nutzungsrecht vor der Veröffentlichung klären (Quelle/Lizenz). Zitate: echte Zitate von Sir Peter Ustinov, frei übersetzt (`public/src/client/ustinov.mjs`).
+- Logo: Peter-Ustinov-Gesamtschule. Porträtfoto: Nutzungsrecht vor der Veröffentlichung klären (Quelle/Lizenz). Sprechblase: augenzwinkernder Spielgruß, als „kein echtes Zitat“ gekennzeichnet (`public/src/client/ustinov.mjs`).
 - Kartendaten © OpenStreetMap-Mitwirkende (ODbL).

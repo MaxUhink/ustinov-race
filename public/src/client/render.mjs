@@ -219,6 +219,12 @@ export function createRenderer(canvas, world, course) {
       for (const r of session.rockets) { ctx.save(); ctx.translate(r[0], r[1]); ctx.rotate(r[2]); ctx.fillStyle = 'rgba(255,140,0,.85)'; ctx.beginPath(); ctx.moveTo(-1.2, -.5); ctx.lineTo(-3 - Math.random(), 0); ctx.lineTo(-1.2, .5); ctx.fill(); ctx.fillStyle = '#e0e0e0'; ctx.beginPath(); ctx.roundRect(-1.4, -.6, 2.8, 1.2, .5); ctx.fill(); ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(1.4, 0, .6, 0, 7); ctx.fill(); ctx.restore(); }
       ctx.textBaseline = 'alphabetic';
     }
+    for (const c of session.race.cars.values()) {          // Rammbock aktiv: goldener, pulsierender Schild
+      if (!((c.flags & 8) || (c === session.me && c.ramT > 0))) continue;
+      const pr = 2.6 + 0.3 * Math.sin(performance.now() / 80);
+      ctx.fillStyle = 'rgba(255,193,7,.22)'; ctx.strokeStyle = 'rgba(255,160,0,.95)'; ctx.lineWidth = .4;
+      ctx.beginPath(); ctx.arc(c.x, c.y, pr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
     if (session.bumpT > 0) {          // Lehrer-Effekt Rempeln: Ring um jedes Fahrzeug
       ctx.strokeStyle = 'rgba(255,90,60,.85)'; ctx.lineWidth = .35;
       for (const c of session.race.cars.values()) { ctx.beginPath(); ctx.arc(c.x, c.y, 2.1, 0, Math.PI * 2); ctx.stroke(); }

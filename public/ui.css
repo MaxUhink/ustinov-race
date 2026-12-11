@@ -41,7 +41,7 @@
 @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
 
 .kinds { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-.kb { flex: 1 1 110px; padding: 8px 6px; border-radius: 12px; border: 3px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; font: 700 15px system-ui, Arial; cursor: pointer; touch-action: manipulation; }
+.kb { flex: 1 1 88px; padding: 8px 6px; border-radius: 12px; border: 3px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; font: 700 15px system-ui, Arial; cursor: pointer; touch-action: manipulation; }
 .kb .ic { display: block; font-size: 30px; line-height: 1.2; } .kb.sel { border-color: #ffd54f; background: rgba(255,213,79,.2); }
 .chk { display: flex; gap: 10px; align-items: center; margin-top: 14px; color: #cfe3f7; font-size: 14px; } .chk input { width: 22px; height: 22px; flex: none; }
 .step .kind { width: 1.5em; height: 1.5em; border-radius: 50%; margin: 6px auto; font-size: clamp(28px, 6vw, 48px); display: flex; align-items: center; justify-content: center; border: 3px solid rgba(255,255,255,.8); box-shadow: 0 4px 10px rgba(0,0,0,.5); }
@@ -75,3 +75,9 @@
 .hidden { display: none !important; }
 #main .plist { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); } .plist li .btn.small { flex: none; width: auto; padding: 4px 8px; }
 #tv { font-family: system-ui, "Segoe UI", Arial, sans-serif; }
+
+.infobox { background: rgba(255,255,255,.07); border-radius: 12px; padding: 8px 12px; margin: 4px 0 10px; font-size: 14px; }
+.infobox summary { cursor: pointer; font-weight: 800; color: #ffd54f; } .infobox ul { margin: 4px 0 2px; padding-left: 18px; } .infobox li { margin: 3px 0; }
+.say { margin-top: 4px; background: #fff; color: #1b2a3d; border-radius: 10px; padding: 4px 8px; font-size: 13px; font-weight: 700; max-width: 180px; text-align: center; position: relative; }
+.say::before { content: ""; position: absolute; left: 50%; top: -8px; transform: translateX(-50%); border: 8px solid transparent; border-top: 0; border-bottom-color: #fff; }
+.saylist li { display: flex; align-items: center; gap: 6px; padding: 4px 0; } .saylist .txt { flex: 1; } .saylist .pend { color: #ffb36b; } .saylist .okd { color: #7dff9c; }

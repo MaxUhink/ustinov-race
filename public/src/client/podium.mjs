@@ -6,7 +6,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 export function showPodium(root, res, myId, extra = '', onReveal = () => {}) {
   const fin = res.list.filter(e => e.finished), top = fin.slice(0, 3);
   const byPlace = [null, top[0], top[1], top[2]];
-  const step = p => { const e = byPlace[p]; return `<div class="step p${p}${e ? '' : ' empty'}" data-p="${p}"><div class="who">${e ? `<div class="name">${esc(e.name)}</div><div class="kind" style="background:${e.color}">${KINDS[e.kind]?.icon || '🚗'}</div><div class="time">${fmtTime(e.time)}</div>` : ''}</div><div class="block">${p}</div></div>`; };
+  const step = p => { const e = byPlace[p]; return `<div class="step p${p}${e ? '' : ' empty'}" data-p="${p}"><div class="who">${e ? `<div class="name">${esc(e.name)}</div><div class="kind" style="background:${e.color}">${KINDS[e.kind]?.icon || '🚗'}</div><div class="time">${fmtTime(e.time)}</div>${e.say ? `<div class="say">„${esc(e.say)}“</div>` : ''}` : ''}</div><div class="block">${p}</div></div>`; };
   const who = e => `<span class="dot" style="display:inline-block;background:${e.color};vertical-align:middle"></span> ${KINDS[e.kind]?.icon || ''} ${esc(e.name)}`;
   const hasPts = res.list.some(e => e.points !== undefined);
   const rows = res.list.map(e => `<tr class="${e.id === myId ? 'me' : ''}"><td>${e.finished ? e.place + '.' : '–'}</td><td>${who(e)}</td><td>${e.finished ? fmtTime(e.time) : 'nicht im Ziel'}</td>${hasPts ? `<td>+${e.points || 0}</td>` : ''}<td>${fmtTime(e.best)}${res.fastest && e.id === res.fastest.id ? ' ⏱️' : ''}</td></tr>`).join('');

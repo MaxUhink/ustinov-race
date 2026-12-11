@@ -4,19 +4,22 @@ import { polyDistance } from './geometry.mjs';
 export const ITEMS = {
   boost:   { icon: '⚡', name: 'Boost' },
   rocket:  { icon: '🚀', name: 'Rakete' },
-  eclipse: { icon: '🌑', name: 'Sonnenfinsternis' }
+  eclipse: { icon: '🌑', name: 'Sonnenfinsternis' },
+  ram:     { icon: '🐏', name: 'Rammbock' }
 };
 export const ITEM_KEYS = Object.keys(ITEMS);
 export const ITEM = {
-  boxRadius: 3.2, respawn: 6, eclipseRespawn: 10,            // Box wird eingesammelt, wenn man näher als boxRadius kommt; nach 6 s ist sie wieder da
-  boostTime: 3, stunTime: 1, eclipseTime: 0.5,
+  boxRadius: 3.2, respawn: 5, eclipseRespawn: 10,            // Box wird eingesammelt, wenn man näher als boxRadius kommt; nach 5 s ist sie wieder da
+  boostTime: 3, ramTime: 3, stunTime: 1, eclipseTime: 0.5,
   rocketSpeed: 55, rocketLife: 8, hitRadius: 2.6
 };
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-// Alle ~120 m ein Paar Boxen links und rechts am Fahrbahnrand. Deterministisch: Server und alle Clients bekommen dieselben Boxen.
-export function placeBoxes(course, world) {
+// Alle ~120 m (bei Dichte 1) ein Paar Boxen links und rechts am Fahrbahnrand. Deterministisch: Server und alle Clients bekommen dieselben Boxen.
+export const DENSITY = { wenig: 0.5, mittel: 1, viel: 1.5 };
+export function placeBoxes(course, world, level = 'mittel') {
+  const step = 120 / (DENSITY[level] || 1);
   const L = course.route.length, rnd = rng(Math.round(L * 10)), out = [], tmp = {};
   let bag = [];
   const nextType = () => {
@@ -24,7 +27,7 @@ export function placeBoxes(course, world) {
     return bag.pop();
   };
   const free = (x, y) => { if (!world.onRoad(x, y)) return false; let ok = true; world.queryObstacles(x - 3, y - 3, x + 3, y + 3, o => { if (polyDistance(x, y, o.pts, tmp) < 2.2) ok = false; }); return ok; };
-  for (let s = 70; s < L - 50; s += 120) {
+  for (let s = 70; s < L - 50; s += step) {
     const p = course.route.pointAt(s);
     for (const side of [-1, 1]) {
       const type = nextType(), edge = Math.max(1.5, p.hw - 1.8);

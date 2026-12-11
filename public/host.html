@@ -17,6 +17,8 @@
   <div class="qrrow"><img id="qr" src="qr.svg" alt="QR-Code zum Spiel"><div><p class="muted">Schüler scannen den QR-Code oder öffnen:</p><div id="link" class="big"></div><p class="muted">Auch während eines Rennens möglich – Nachzügler starten hinten.</p></div></div>
   <div id="setup">
     <div class="row"><div><h2>Strecke</h2><select id="course"></select></div><div><h2>Runden</h2><input id="laps" type="number" min="1" max="20" value="3"></div></div>
+    <div class="row"><div><h2>Hindernisse</h2><select id="obst"><option value="wenig">wenig</option><option value="mittel">mittel</option><option value="viel">viel</option></select></div>
+      <div><h2>Items auf der Strecke</h2><select id="itm"><option value="wenig">wenig (50 %)</option><option value="mittel">mittel</option><option value="viel">viel (150 %)</option></select></div></div>
     <label class="chk"><input type="checkbox" id="grid"> Startaufstellung nach dem letzten Rennen (wer vorne lag, startet hinten)</label>
     <button id="startBtn" class="btn" disabled>Rennen starten</button>
     <p id="startInfo" class="muted"></p>
@@ -27,6 +29,9 @@
     <button id="tvShow" class="btn grey">📺 Tafelansicht öffnen</button>
   </div>
   <h2>Spieler (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>
+  <div id="sayBox" class="hidden"><h2>💬 Siegersprüche (<span id="sayPend">0</span> warten auf Freigabe)</h2>
+    <p class="muted">Nur freigegebene Sprüche erscheinen bei der Siegerehrung. Ein geänderter Spruch muss neu freigegeben werden.</p>
+    <ul id="sayList" class="saylist"></ul><button id="sayAll" class="btn small grey">Alle freigeben</button></div>
   <div id="totBox" class="hidden"><h2>🏅 Gesamtwertung (<span id="totN">0</span> Rennen)</h2><div id="totList"></div>
     <button id="totReset" class="btn small grey">Gesamtwertung zurücksetzen</button></div>
   <p id="err" class="err"></p>
@@ -89,12 +94,19 @@ function draw() {
   $('totBox').classList.toggle('hidden', !tot.length); $('totN').textContent = m.raceCount || 0;
   $('totList').innerHTML = '<table class="board"><tr><th>#</th><th>Fahrer</th><th>Punkte</th><th>Siege</th><th>Rennen</th></tr>' + tot.map((t, i) => `<tr><td>${i + 1}.</td><td><span class="dot" style="display:inline-block;background:${t.color};vertical-align:middle"></span> ${KINDS[t.kind]?.icon || ''} ${esc(t.name)}</td><td><b>${t.points}</b></td><td>${t.wins}</td><td>${t.races}</td></tr>`).join('') + '</table>';
   if (document.activeElement !== $('grid')) $('grid').checked = !!m.settings.grid;
+  if (inLobby) { $('obst').value = m.settings.obstacles || 'mittel'; $('itm').value = m.settings.items || 'mittel'; }
+  const says = m.players.filter(p => p.say);
+  $('sayBox').classList.toggle('hidden', !says.length); $('sayPend').textContent = says.filter(p => !p.sayOk).length;
+  $('sayList').innerHTML = says.map(p => `<li><span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}:</b><span class="txt">„${esc(p.say)}“</span>${p.sayOk ? '<span class="okd">✓ frei</span>' : `<span class="pend">wartet</span><button class="btn small" data-sok="${p.id}">✓</button>`}<button class="btn small red" data-sdel="${p.id}" title="Löschen">✕</button></li>`).join('');
+  $('sayList').querySelectorAll('[data-sok]').forEach(b => b.onclick = () => net.send({ t: 'say', id: +b.dataset.sok, ok: true }));
+  $('sayList').querySelectorAll('[data-sdel]').forEach(b => b.onclick = () => net.send({ t: 'say', id: +b.dataset.sdel, ok: false }));
   $('setup').classList.toggle('hidden', !inLobby); $('live').classList.toggle('hidden', inLobby);
   if (inLobby && document.activeElement !== $('laps')) { $('course').value = m.settings.course; $('laps').value = m.settings.laps; }
   $('startBtn').disabled = !m.players.length;
   $('startInfo').textContent = m.players.length ? `${m.players.length} Fahrer bereit.` : 'Noch niemand in der Lobby.';
 }
-const sendSetup = () => net.send({ t: 'setup', course: $('course').value, laps: +$('laps').value, grid: $('grid').checked });
+const sendSetup = () => net.send({ t: 'setup', course: $('course').value, laps: +$('laps').value, grid: $('grid').checked, obstacles: $('obst').value, items: $('itm').value });
+$('obst').onchange = sendSetup; $('itm').onchange = sendSetup; $('sayAll').onclick = () => net.send({ t: 'say', all: true, ok: true });
 $('course').onchange = sendSetup; $('laps').onchange = sendSetup; $('grid').onchange = sendSetup;
 $('totReset').onclick = () => { if (confirm('Gesamtwertung wirklich auf 0 zurücksetzen?')) net.send({ t: 'resetTotals' }); };
 $('startBtn').onclick = () => { sendSetup(); net.send({ t: 'start' }); };
@@ -109,15 +121,15 @@ function drawLive(m) {
 let mapData = null, built = new Map(), tv = null, liveM = null, tvOn = false, tvHidden = false;
 async function prepare() {
   if (!mapData) { try { mapData = (await loadMap(() => {})).map; } catch (e) { $('err').textContent = 'Karte nicht ladbar: ' + e.message; return; } }
-  const id = lobby?.settings?.course; if (!id || built.has(id) || !mapData) return;
+  const st = lobby?.settings, id = st && `${st.course}:${st.obstacles}:${st.items}`; if (!st || built.has(id) || !mapData) return;
   built.set(id, null);
   setTimeout(() => {
-    try { const world = buildWorld(mapData), course = buildCourse(world, courseConfig(id)); course.world = world; course.boxes = placeBoxes(course, world); built.set(id, course); }
+    try { const world = buildWorld(mapData), course = buildCourse(world, { ...courseConfig(st.course), obstacles: st.obstacles }); course.world = world; course.boxes = placeBoxes(course, world, st.items); built.set(id, course); }
     catch (e) { built.delete(id); $('err').textContent = 'Strecke nicht baubar: ' + e.message; }
   }, 30);
 }
 function getTv() {
-  const id = lobby?.settings?.course, course = built.get(id);
+  const st = lobby?.settings, id = st && `${st.course}:${st.obstacles}:${st.items}`, course = built.get(id);
   if (!course) return null;
   if (!tv || tv.id !== id) {
     const r = createRenderer($('tvmap'), course.world, course);

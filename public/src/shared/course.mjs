@@ -187,28 +187,34 @@ export function buildCourse(world, cfg = COURSE) {
     }
     return false;
   };
-  for (const id of routeNodes) for (const { edge, to } of g.nodes.get(id).adj) if (!routeEdges.has(edge.i) && leadsAway(edge, id)) queue.push({ edge, from: id, d: 0, fromRoute: true });
+  for (const id of routeNodes) for (const { edge, to } of g.nodes.get(id).adj) if (!routeEdges.has(edge.i)) queue.push({ edge, from: id, d: 0, fromRoute: true, extra: !leadsAway(edge, id) });
+  let curExtra = false;
   const placeBarrier = (edge, from, pos, why) => {
     const a = g.nodes.get(from), b = g.nodes.get(edge.a === from ? edge.b : edge.a);
     const t = Math.max(0, Math.min(1, pos / edge.len)), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
     if (barriers.some(o => Math.hypot(o.x - x, o.y - y) < 3)) return;
     const tx = (b.x - a.x) / edge.len, ty = (b.y - a.y) / edge.len, hl = edge.hw + 0.7, th = 2.0, nx = -ty, ny = tx;
     barriers.push({
-      i: barriers.length, x, y, tx, ty, halfLen: hl, why, name: edge.name,
+      extra: curExtra, x, y, tx, ty, halfLen: hl, why, name: edge.name,
       pts: [[x - nx * hl - tx * th, y - ny * hl - ty * th], [x + nx * hl - tx * th, y + ny * hl - ty * th], [x + nx * hl + tx * th, y + ny * hl + ty * th], [x - nx * hl + tx * th, y - ny * hl + ty * th]]
     });
   };
   while (queue.length) {
-    const { edge, from, d, fromRoute } = queue.shift();
+    const { edge, from, d, fromRoute, extra } = queue.shift(); curExtra = !!extra;
     if (visited.has(edge.i)) continue; visited.add(edge.i);
     const to = edge.a === from ? edge.b : edge.a;
     const minOff = fromRoute ? Math.min(cfg.barrierMinOffset, edge.len * 0.8) : 0;
     if (d + edge.len >= cfg.deadEndMax) { placeBarrier(edge, from, Math.max(minOff, cfg.deadEndMax - d), '60m'); continue; }
     if (routeNodes.has(to)) { placeBarrier(edge, from, edge.len / 2, 'Abkürzung'); continue; }
     const next = g.nodes.get(to).adj.filter(a => a.edge !== edge && !routeEdges.has(a.edge.i));
-    if (!next.length) continue;                                  // Straßenende: keine Absperrung nötig
-    for (const a of next) queue.push({ edge: a.edge, from: to, d: d + edge.len, fromRoute: false });
+    if (!next.length) { if (extra) placeBarrier(edge, from, Math.max(minOff, Math.min(edge.len - 1.2, cfg.deadEndMax - d)), 'Ende'); continue; }   // Straßenende: nur bei „viel“
+    for (const a of next) queue.push({ edge: a.edge, from: to, d: d + edge.len, fromRoute: false, extra });
   }
+  // Hindernis-Menge (Lehrkraft): wenig = jede zweite nötige Sperre, mittel = alle nötigen, viel = zusätzlich Sackgassen (bis +50 %)
+  const base = barriers.filter(b => !b.extra), extra = barriers.filter(b => b.extra);
+  const lvl = cfg.obstacles || 'mittel';
+  const chosen = lvl === 'wenig' ? base.filter((b, k) => k % 2 === 0) : lvl === 'viel' ? [...base, ...extra.slice(0, Math.ceil(base.length * 0.5))] : base;
+  barriers.length = 0; chosen.forEach((b, k) => { b.i = k; barriers.push(b); });
   for (const b of barriers) world.addObstacle({ pts: b.pts, kind: 'barrier', bi: b.i });
 
   // Aufstellplätze hinter der Startlinie
