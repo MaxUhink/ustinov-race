@@ -64,7 +64,7 @@ export function createRenderer(canvas, world, course) {
     ctx.restore();
     if (label) {
       const fs = labelPx ? labelPx / cam.ppm : 1.6;
-      ctx.save(); ctx.translate(c.x, c.y - 3.2 * sc); ctx.font = `bold ${fs}px system-ui, Arial`; ctx.textAlign = 'center';
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(-cam.a); ctx.translate(0, -3.2 * sc); ctx.font = `bold ${fs}px system-ui, Arial`; ctx.textAlign = 'center';
       ctx.lineWidth = fs * .22; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(label, 0, 0);
       ctx.fillStyle = mine ? '#ffd54f' : '#fff'; ctx.fillText(label, 0, 0); ctx.restore();
     }
@@ -92,10 +92,16 @@ export function createRenderer(canvas, world, course) {
       if (!cam.init) { cam.x = car.x; cam.y = car.y; cam.init = true; }
     }
     const k = cam.ppm * dpr, W = canvas.width, H = canvas.height;
-    const vx0 = cam.x - W / 2 / k, vx1 = cam.x + W / 2 / k, vy0 = cam.y - H / 2 / k, vy1 = cam.y + H / 2 / k;
+    const rot = !view && !document.body.classList.contains('norot');            // Karte dreht sich mit: Fahrzeug zeigt immer nach oben
+    if (rot) { if (cam.rot === undefined) cam.rot = car.heading; let d = car.heading - cam.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.rot += d * 0.12; }
+    cam.a = rot ? -Math.PI / 2 - cam.rot : 0;
+    const py = rot ? H * 0.64 : H / 2;
+    let vx0, vx1, vy0, vy1;
+    if (rot) { const R = Math.hypot(W, H) / k; vx0 = cam.x - R; vx1 = cam.x + R; vy0 = cam.y - R; vy1 = cam.y + R; }
+    else { vx0 = cam.x - W / 2 / k; vx1 = cam.x + W / 2 / k; vy0 = cam.y - H / 2 / k; vy1 = cam.y + H / 2 / k; }
 
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = COL.grass; ctx.fillRect(0, 0, W, H);
-    ctx.setTransform(k, 0, 0, k, W / 2 - cam.x * k, H / 2 - cam.y * k);
+    ctx.setTransform(k, 0, 0, k, W / 2, py); if (cam.a) ctx.rotate(cam.a); ctx.translate(-cam.x, -cam.y);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 
     // Flächen
@@ -127,7 +133,7 @@ export function createRenderer(canvas, world, course) {
         ctx.strokeStyle = isNext ? 'rgba(80,255,140,.95)' : 'rgba(255,255,255,.55)'; ctx.lineWidth = isNext ? .55 : .3; ctx.setLineDash([1.2, 1]);
         ctx.beginPath(); ctx.moveTo(g.a[0], g.a[1]); ctx.lineTo(g.b[0], g.b[1]); ctx.stroke(); ctx.setLineDash([]);
         ctx.font = 'bold 2.2px system-ui, Arial'; ctx.textAlign = 'center'; ctx.fillStyle = isNext ? '#5dff9a' : 'rgba(255,255,255,.85)';
-        ctx.lineWidth = .4; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(String(g.i), g.b[0], g.b[1] - 0.8); ctx.fillText(String(g.i), g.b[0], g.b[1] - 0.8);
+        ctx.lineWidth = .4; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.save(); ctx.translate(g.b[0], g.b[1] - 0.8); ctx.rotate(-cam.a); ctx.strokeText(String(g.i), 0, 0); ctx.fillText(String(g.i), 0, 0); ctx.restore();
       }
     }
 
@@ -176,7 +182,7 @@ export function createRenderer(canvas, world, course) {
     for (const l of world.labels) {
       if (l.size * px < (view ? 3.5 : 7)) continue;
       if (l.x < vx0 - 40 || l.x > vx1 + 40 || l.y < vy0 - 40 || l.y > vy1 + 40) continue;
-      ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.ang);
+      ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.ang + (Math.cos(l.ang + cam.a) < 0 ? Math.PI : 0));
       ctx.font = `bold ${l.size * 0.8}px system-ui, Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = l.size * .16; ctx.strokeStyle = 'rgba(40,42,46,.85)'; ctx.strokeText(l.text, 0, 0);
       ctx.fillStyle = '#fff'; ctx.fillText(l.text, 0, 0); ctx.restore();
@@ -192,10 +198,10 @@ export function createRenderer(canvas, world, course) {
         ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = .22;
         ctx.beginPath(); ctx.arc(b.x, y, 2.1, 0, 7); ctx.fill(); ctx.stroke();
         ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(b.x - .7, y - .8, .45, 0, 7); ctx.fill();
-        ctx.font = '2.5px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillStyle = '#000'; ctx.fillText(ITEMS[b.type].icon, b.x, y + .15);
+        ctx.font = '2.5px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillStyle = '#000'; ctx.save(); ctx.translate(b.x, y); ctx.rotate(-cam.a); ctx.fillText(ITEMS[b.type].icon, 0, .15); ctx.restore();
       }
       ctx.font = '2.8px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-      for (const b of session.bananas) ctx.fillText('🍌', b[0], b[1]);
+      for (const b of session.bananas) { ctx.save(); ctx.translate(b[0], b[1]); ctx.rotate(-cam.a); ctx.fillText('🍌', 0, 0); ctx.restore(); }
       for (const r of session.rockets) { ctx.save(); ctx.translate(r[0], r[1]); ctx.rotate(r[2]); ctx.fillStyle = 'rgba(255,140,0,.85)'; ctx.beginPath(); ctx.moveTo(-1.2, -.5); ctx.lineTo(-3 - Math.random(), 0); ctx.lineTo(-1.2, .5); ctx.fill(); ctx.fillStyle = '#e0e0e0'; ctx.beginPath(); ctx.roundRect(-1.4, -.6, 2.8, 1.2, .5); ctx.fill(); ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(1.4, 0, .6, 0, 7); ctx.fill(); ctx.restore(); }
       ctx.textBaseline = 'alphabetic';
     }

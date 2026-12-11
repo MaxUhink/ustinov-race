@@ -43,7 +43,7 @@ export function stepCar(car, input, dt, world) {
   const boost = car.boostT > 0; if (boost) car.boostT -= dt;
   const stunned = car.stunT > 0;
   if (stunned) { car.stunT -= dt; car.spin = (car.spin || 0) + 14 * dt; input = NO_INPUT; car.vx -= car.vx * 2.2 * dt; car.vy -= car.vy * 2.2 * dt; } else car.spin = 0;
-  const mul = car.mulT > 0 ? (car.mulT -= dt, car.mul || 1) : 1;      // Lehrer-Effekt: Tempo ×2 / ×0,5
+  const mul = (car.mulT > 0 ? (car.mulT -= dt, car.mul || 1) : 1) * (car.bal || 1);   // Lehrer-Effekt × Ausgleich (Letzte schneller, Erste langsamer)      // Lehrer-Effekt: Tempo ×2 / ×0,5
   const maxv = (car.onRoad ? P.maxSpeed : P.maxSpeedGrass) * (boost ? 1.45 : 1) * mul;
   let fx = Math.cos(car.heading), fy = Math.sin(car.heading);
   let vf = car.vx * fx + car.vy * fy, vl = -car.vx * fy + car.vy * fx;

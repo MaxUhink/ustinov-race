@@ -48,7 +48,7 @@ export const courseConfig = id => { const c = COURSES.find(x => x.id === id) || 
 export const CAR = { length: 4.2, width: 1.9, circleR: 1.0, circleOffsets: [-1.4, 0, 1.4] };
 
 export const PHYS = {
-  accel: 16, brake: 32, reverseAccel: 8, maxReverse: 9,
+  accel: 16, brake: 32, reverseAccel: 16, maxReverse: 12,
   maxSpeed: 31, maxSpeedGrass: 10,         // m/s  (31 m/s = 112 km/h)
   coastRoad: 0.25, coastGrass: 1.2,
   maxTurn: 2.0,                            // rad/s bei idealer Geschwindigkeit

@@ -7,6 +7,12 @@ import { COURSES, courseConfig } from '../public/src/shared/config.mjs';
 import { buildCourse } from '../public/src/shared/course.mjs';
 import { ITEM, ITEMS, placeBoxes } from '../public/src/shared/items.mjs';
 
+// Ausgleich: die letzten ~20 % der noch fahrenden Spieler +30 % Tempo, die ersten drei (höchstens die Hälfte) −10 %
+export function balanceCounts(n) {
+  if (n < 2) return { slow: 0, fast: 0 };
+  const slow = Math.min(3, Math.floor(n / 2)), fast = Math.min(Math.max(1, Math.round(n * 0.2)), n - slow);
+  return { slow, fast };
+}
 export const COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#1e88e5', '#8e24aa', '#ec407a', '#6d4c41', '#eceff1', '#212121', '#7cb342'];
 const COUNTDOWN = 3, MAX_PLAYERS = 40, FINISH_TIMEOUT = 120;   // s nach dem ersten Zieleinlauf, dann werden Nachzügler gewertet (DNF)
 const MAX_SPEED = 90, JUMP_SLACK = 8;                          // Plausibilitätsprüfung der gemeldeten Positionen
@@ -174,7 +180,7 @@ export class Room {
     const t = this.race.time;
     for (const b of this.boxes) {
       if ((this.taken.get(b.id) ?? 0) > t) continue;
-      if (Math.hypot(b.x - x, b.y - y) < ITEM.boxRadius) { this.taken.set(b.id, t + ITEM.respawn); p.item = b.type; p.conn?.send({ t: 'ev', k: 'pick', item: b.type }); }
+      if (Math.hypot(b.x - x, b.y - y) < ITEM.boxRadius) { this.taken.set(b.id, t + (b.type === 'eclipse' ? ITEM.eclipseRespawn : ITEM.respawn)); p.item = b.type; p.conn?.send({ t: 'ev', k: 'pick', item: b.type }); }
     }
   }
   bananaHits(p, x, y) {
@@ -248,9 +254,11 @@ export class Room {
     const T = this.race.time, cars = order.map(p => [p.id, r1(p.car.x), r1(p.car.y), r2(p.car.heading), r1(p.car.vx), r1(p.car.vy), (p.stunUntil > T ? 1 : 0) | (p.boostUntil > T ? 2 : 0) | (p.car.finished ? 4 : 0)]);
     const base = { t: 's', ph: this.phase, cd: r2(Math.max(0, this.race.countdown)), time: r2(this.race.time), cars, n: order.length,
       bx: [...this.taken].filter(([, until]) => until > T).map(([id]) => id), bn: this.bananas.map(b => [r1(b.x), r1(b.y)]), rk: this.rockets.map(r => [r1(r.x), r1(r.y), r2(r.h)]) };
+    const bal = new Map();
+    if (this.phase === 'running') { const act = order.filter(p => p.connected && !p.car.finished), { slow, fast } = balanceCounts(act.length); act.forEach((p, i) => { if (i < slow) bal.set(p.id, 0.9); else if (i >= act.length - fast) bal.set(p.id, 1.3); }); }
     for (const p of this.players.values()) if (p.conn && p.car) {
       const c = p.car;
-      p.conn.send({ ...base, me: { item: p.item, rank: rankOf.get(p.id), lap: c.lap, next: c.next, fin: c.finished, best: c.best, laps: c.lapTimes.map(r2), lapStart: r2(c.lapStart) } });
+      p.conn.send({ ...base, me: { bal: bal.get(p.id) || 1, item: p.item, rank: rankOf.get(p.id), lap: c.lap, next: c.next, fin: c.finished, best: c.best, laps: c.lapTimes.map(r2), lapStart: r2(c.lapStart) } });
     }
     if (this.hosts.size) {
       const board = order.map(p => ({ id: p.id, name: p.name, color: p.color, kind: p.kind, lap: p.car.lap, fin: p.car.finished, best: p.car.best, on: p.connected }));

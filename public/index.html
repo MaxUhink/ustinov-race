@@ -28,6 +28,12 @@
   .tg { right: 14px; bottom: 100px; width: 22vw; max-width: 110px; height: 22vw; max-height: 110px; }
   .tb { right: 14px; bottom: 14px; width: 22vw; max-width: 110px; height: 14vw; max-height: 76px; font-size: 14px; }
   .tres { top: 14px; right: 14px; width: 48px; height: 48px; }
+  #wheel { position: fixed; z-index: 5; display: none; left: 14px; bottom: 14px; width: min(38vw, 200px); height: min(38vw, 200px); touch-action: none; user-select: none; -webkit-user-select: none; }
+  #wheel svg { width: 100%; height: 100%; pointer-events: none; }
+  body.touch.wheel #wheel { display: block; } body.touch.wheel .tl, body.touch.wheel .tr { display: none; }
+  body.touch.swap #wheel { left: auto; right: 14px; }
+  body.touch.wheel .item { right: calc(14px + min(22vw,110px) + 12px); }
+  .bal { font-size: 13px; font-weight: 800; margin-top: 2px; } .bal.up { color: #7dff9c; } .bal.down { color: #ffb36b; }
   body.touch #help { display: none; }
   body.touch #hud small { display: none; }
   body.touch #hud { font-size: 16px; min-width: 120px; padding: 6px 12px; }
@@ -75,6 +81,8 @@
     <h2>Deine Farbe</h2><div id="swatches" class="swatches"></div>
     <h2>Dein Fahrzeug</h2><div id="kinds" class="kinds"></div>
     <label class="chk"><input type="checkbox" id="swap"> Steuerung tauschen (Handy/iPad: Gas, Bremse, Item links – Lenken rechts)</label>
+    <label class="chk"><input type="checkbox" id="wheel1"> Digitales Lenkrad statt ◀ ▶ (Handy/iPad)</label>
+    <label class="chk"><input type="checkbox" id="rot1" checked> Karte dreht sich mit dem Fahrzeug</label>
     <button id="joinBtn" class="btn" disabled>Verbinde …</button>
     <p id="joinErr" class="err"></p>
   </div>
@@ -83,8 +91,10 @@
     <h2>Dein Name und Farbe</h2><input id="nameIn2" type="text" maxlength="14" autocomplete="off"><div id="swatches2" class="swatches" style="margin-top:10px"></div>
     <div id="kinds2" class="kinds" style="margin-top:10px"></div>
     <label class="chk"><input type="checkbox" id="swap2"> Steuerung tauschen (Handy/iPad: Gas, Bremse, Item links – Lenken rechts)</label>
+    <label class="chk"><input type="checkbox" id="wheel2"> Digitales Lenkrad statt ◀ ▶ (Handy/iPad)</label>
+    <label class="chk"><input type="checkbox" id="rot2" checked> Karte dreht sich mit dem Fahrzeug</label>
     <h2>In der Lobby (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>
-    <p class="muted" style="margin-top:14px">Steuern: W A S D oder Pfeiltasten · Leertaste = Handbremse · R = zurück zum Checkpoint. Am Handy/iPad: Tasten auf dem Bildschirm.</p>
+    <p class="muted" style="margin-top:14px">Steuern: W A S D oder Pfeiltasten (S = Bremse, danach rückwärts) · Leertaste = Handbremse · R = zurück zum Checkpoint. Am Handy/iPad: Tasten auf dem Bildschirm.</p>
   </div>
 </div></div>
 <div id="podium" class="panel hidden"></div>

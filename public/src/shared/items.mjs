@@ -9,7 +9,7 @@ export const ITEMS = {
 };
 export const ITEM_KEYS = Object.keys(ITEMS);
 export const ITEM = {
-  boxRadius: 3.2, respawn: 6,            // Box wird eingesammelt, wenn man näher als boxRadius kommt; nach 6 s ist sie wieder da
+  boxRadius: 3.2, respawn: 6, eclipseRespawn: 10,            // Box wird eingesammelt, wenn man näher als boxRadius kommt; nach 6 s ist sie wieder da
   boostTime: 3, stunTime: 1, eclipseTime: 0.5,
   rocketSpeed: 55, rocketLife: 8, hitRadius: 2.6,
   bananaRadius: 2.4, bananaGrace: 1.5, deflect: Math.PI / 4, maxBananas: 60
@@ -22,7 +22,7 @@ export function placeBoxes(course, world) {
   const L = course.route.length, rnd = rng(Math.round(L * 10)), out = [], tmp = {};
   let bag = [];
   const nextType = () => {
-    if (!bag.length) { bag = ITEM_KEYS.slice(); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; } }
+    if (!bag.length) { bag = ITEM_KEYS.filter(k => k !== 'eclipse'); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; } }
     return bag.pop();
   };
   const free = (x, y) => { if (!world.onRoad(x, y)) return false; let ok = true; world.queryObstacles(x - 3, y - 3, x + 3, y + 3, o => { if (polyDistance(x, y, o.pts, tmp) < 2.2) ok = false; }); return ok; };
@@ -36,5 +36,6 @@ export function placeBoxes(course, world) {
       }
     }
   }
+  if (out.length) { const e = out[Math.floor(out.length / 2)]; e.type = 'eclipse'; }   // genau eine Sonnenfinsternis-Box, immer an derselben Stelle
   return out;
 }

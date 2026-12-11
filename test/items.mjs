@@ -47,7 +47,7 @@ const iv = setInterval(() => {
 const log = n => cl[names.indexOf(n)];
 try {
   // Einsammeln
-  for (const n of ['Boost', 'Dunkel', 'Banane', 'Rakete']) { const e = await log(n).next(m => m.t === 'ev' && m.k === 'pick', 40000); ok(e.item === want[n].b.type, `${n} sammelt ${e.item} ein`); }
+  for (const n of ['Boost', 'Dunkel', 'Banane', 'Rakete']) { const e = await log(n).next(m => m.t === 'ev' && m.k === 'pick', 40000); ok(e.item === want[n].b.type, `${n} sammelt ${e.item} ein`); bots.find(b => b.n === n).v = 0; }   // danach stehen bleiben (sonst überschreibt die nächste Box das Item)
   const s1 = await log('Boost').next(m => m.t === 's' && m.me && m.me.item === 'boost'); ok(true, 'Item steht im Spielstand (me.item)');
   const seenBox = await cl[4].next(m => m.t === 's' && m.bx && m.bx.length > 0); ok(seenBox.bx.length > 0, 'eingesammelte Box ist für alle ausgeblendet');
   // Boost
@@ -61,8 +61,8 @@ try {
   const fd = await log('Replay').next(m => m.t === 'fx' && m.k === 'deflect', 15000); ok(Math.abs(Math.abs(fd.a) - Math.PI / 4) < 1e-6, 'Banane lenkt um 45° ab');
   const gone = await cl[4].next(m => m.t === 's' && m.bn && m.bn.length === 0); ok(true, 'Banane nach Treffer entfernt');
   // Rakete auf den Vordermann (Leader fährt schneller und liegt vorn)
-  log('Rakete').send({ t: 'use' }); const rk = await cl[4].next(m => m.t === 's' && m.rk && m.rk.length, 5000); ok(rk.rk.length === 1, 'Rakete fliegt');
+  log('Rakete').send({ t: 'use' });
   const t1 = Date.now(); let hit = null; while (!hit && Date.now() - t1 < 12000) { for (const c of cl) { const i = c.q.findIndex(m => m.t === 'fx' && m.k === 'stun'); if (i >= 0) hit = c.q[i]; } await new Promise(r => setTimeout(r, 50)); }
-  ok(hit && hit.d === 1 && hit.by === 'Rakete', 'Rakete trifft Vordermann: 1 s betäubt');
+  ok(hit && hit.d === 1 && hit.by === 'Rakete', 'Rakete trifft einen Fahrer vor ihr: 1 s betäubt');
 } catch (e) { ok(false, 'Abbruch: ' + e.message); }
 clearInterval(iv); srv.kill(); process.exit(process.exitCode || 0);

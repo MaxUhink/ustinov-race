@@ -9,7 +9,7 @@
     "demo-map": "node scripts/make-demo-map.mjs",
     "check": "node scripts/check-course.mjs",
     "start": "node server.mjs",
-    "test": "node test/collision.mjs && node test/room.mjs && node test/items.mjs && node test/hostfx.mjs"
+    "test": "node test/collision.mjs && node test/room.mjs && node test/items.mjs && node test/hostfx.mjs && node test/balance.mjs"
   },
   "engines": {
     "node": ">=18"

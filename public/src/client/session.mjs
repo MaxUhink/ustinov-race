@@ -70,7 +70,7 @@ export class NetSession {
     this.taken = new Set(m.bx || []); this.bananas = m.bn || []; this.rockets = m.rk || [];
     if (m.me) {
       const me = this.me; this.rank = m.me.rank; this.item = m.me.item || null;
-      me.lap = m.me.lap; me.next = m.me.next; me.finished = m.me.fin; me.best = m.me.best; me.lapTimes = m.me.laps; me.lapStart = m.me.lapStart;
+      me.bal = m.me.bal || 1; me.lap = m.me.lap; me.next = m.me.next; me.finished = m.me.fin; me.best = m.me.best; me.lapTimes = m.me.laps; me.lapStart = m.me.lapStart;
     }
   }
   useItem() {
