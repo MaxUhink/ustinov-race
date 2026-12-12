@@ -1,0 +1,14 @@
+[
+{"name":"Bäckerei Busch","typ":"baecker","lat":51.094317,"lon":6.897942,"strasse":"Lerchenweg","sicher":true},
+{"name":"Grundschule Am Lerchenweg","typ":"grundschule","lat":51.095050,"lon":6.898150,"strasse":"Lerchenweg","sicher":false},
+{"name":"Evangelische Integrative Kindertagesstätte Lerchenweg","typ":"kindergarten","lat":51.095250,"lon":6.898100,"strasse":"Lerchenweg","sicher":false},
+{"name":"Kita Schwalben Nest","typ":"kindergarten","lat":51.094850,"lon":6.896700,"strasse":"Schwalbenstraße","sicher":false},
+{"name":"AWO Kindertagesstätte Knipprather Straße","typ":"kindergarten","lat":51.097850,"lon":6.899950,"strasse":"Knipprather Straße","sicher":false},
+{"name":"Ev. Kirchengemeinde Monheim (Johann-Wilhelm-Grevel-Haus)","typ":"kirche","lat":51.095750,"lon":6.897900,"strasse":"Falkenstraße","sicher":false},
+{"name":"Missionsgemeinde Monheim","typ":"kirche","lat":51.095150,"lon":6.896550,"strasse":"Schwalbenstraße","sicher":false},
+{"name":"Oberstufen Kiosk (PUG)","typ":"kiosk","lat":51.096100,"lon":6.900150,"strasse":"Falkenstraße","sicher":false},
+{"name":"Bushaltestelle Peter-Ustinov-Gesamtschule","typ":"haltestelle","lat":51.096220,"lon":6.900180,"strasse":"Falkenstraße","sicher":false},
+{"name":"Bushaltestelle Finkenweg","typ":"haltestelle","lat":51.097907,"lon":6.900134,"strasse":"Knipprather Straße","sicher":true},
+{"name":"Zebrastreifen Grundschule Am Lerchenweg","typ":"zebrastreifen","lat":51.095050,"lon":6.898000,"strasse":"Lerchenweg","sicher":false},
+{"name":"Zebrastreifen Peter-Ustinov-Gesamtschule","typ":"zebrastreifen","lat":51.096200,"lon":6.899900,"strasse":"Falkenstraße","sicher":false}
+]

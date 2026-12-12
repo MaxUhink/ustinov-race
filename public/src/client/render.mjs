@@ -1,6 +1,7 @@
 // Canvas-Rendering. Alle Zeichnungen in Weltmeter-Koordinaten (Kamera = Transform).
 import { CAR, ROAD_STYLE, ROAD_WIDTH, DEFAULT_ROAD_WIDTH } from '../shared/config.mjs';
 import { ITEMS } from '../shared/items.mjs';
+import { kidsAt, PLACE_ICON } from '../shared/places.mjs';
 import { drawVehicle } from './vehicles.mjs';
 
 const imgRing = new Image(); imgRing.src = 'assets/pug-ring.png';
@@ -229,11 +230,34 @@ export function createRenderer(canvas, world, course) {
       ctx.restore();
     }
 
+    // Orte: Zebrastreifen, Schulkinder, Markierungen (Bäcker, Schule, Kirche …)
+    { const clk = session.race?.time || 0, KC = ['#e53935', '#1e88e5', '#fdd835', '#43a047'];
+      for (const sp of course.places?.spots || []) {
+        if (sp.x < vx0 - 30 || sp.x > vx1 + 30 || sp.y < vy0 - 30 || sp.y > vy1 + 30) continue;
+        if (sp.zebra) { ctx.save(); ctx.translate(sp.x, sp.y); ctx.rotate(Math.atan2(sp.ty, sp.tx)); ctx.fillStyle = 'rgba(255,255,255,.92)'; for (let i = -3; i <= 3; i++) ctx.fillRect(i * 1.3 - .45, -sp.hw, .9, sp.hw * 2); ctx.restore(); }
+        if (clk > 8) for (const k of kidsAt(sp, clk)) {
+          const bob = k.walking ? Math.sin(clk * 9 + k.i) * .12 : 0;
+          ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(k.x + .2, k.y + .2, .8, 0, 7); ctx.fill();
+          ctx.fillStyle = KC[k.i % 4]; ctx.beginPath(); ctx.arc(k.x, k.y + bob, .8, 0, 7); ctx.fill();
+          ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.arc(k.x, k.y + bob, .42, 0, 7); ctx.fill();
+          if (!k.walking) { ctx.save(); ctx.translate(k.x, k.y - 1.6); ctx.rotate(-cam.a); ctx.font = '2.2px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText('⚠️', 0, 0); ctx.restore(); }
+        }
+      }
+      for (const m of course.places?.marks || []) {
+        if (m.x < vx0 - 15 || m.x > vx1 + 15 || m.y < vy0 - 15 || m.y > vy1 + 15 || m.typ === 'zebrastreifen') continue;
+        ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(-cam.a); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = '4px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillText(PLACE_ICON[m.typ] || '📍', 0, 0);
+        if (cam.ppm > 4) { const t = m.name.length > 26 ? m.name.slice(0, 25) + '…' : m.name; ctx.font = 'bold 1.9px system-ui, Arial'; ctx.lineWidth = .4; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.fillStyle = '#fff'; ctx.strokeText(t, 0, 3.2); ctx.fillText(t, 0, 3.2); }
+        ctx.restore();
+      }
+      ctx.textBaseline = 'alphabetic'; }
+
     // Straßennamen
     const px = cam.ppm;
     for (const l of world.labels) {
       if (l.size * px < (view ? 3.5 : 7)) continue;
       if (l.x < vx0 - 40 || l.x > vx1 + 40 || l.y < vy0 - 40 || l.y > vy1 + 40) continue;
+      if (course.places?.spots.some(sp => Math.hypot(sp.x - l.x, sp.y - l.y) < 12)) continue;      // Namen nicht über Zebrastreifen/Kindern
       ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.ang + (Math.cos(l.ang + cam.a) < 0 ? Math.PI : 0));
       ctx.font = `bold ${l.size * 0.8}px system-ui, Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = l.size * .16; ctx.strokeStyle = 'rgba(40,42,46,.85)'; ctx.strokeText(l.text, 0, 0);
@@ -250,7 +274,7 @@ export function createRenderer(canvas, world, course) {
         ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = .22;
         ctx.beginPath(); ctx.arc(b.x, y, 2.1, 0, 7); ctx.fill(); ctx.stroke();
         ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(b.x - .7, y - .8, .45, 0, 7); ctx.fill();
-        ctx.font = '2.5px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillStyle = '#000'; ctx.save(); ctx.translate(b.x, y); ctx.rotate(-cam.a); ctx.fillText(ITEMS[b.type].icon, 0, .15); ctx.restore();
+        ctx.font = '2.5px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillStyle = '#000'; ctx.save(); ctx.translate(b.x, y); ctx.rotate(-cam.a); ctx.fillText(b.icon || ITEMS[b.type].icon, 0, .15); ctx.restore();
       }
       ctx.font = '2.8px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
       for (const r of [...session.rockets, ...(session.srk || [])]) { ctx.save(); ctx.translate(r[0], r[1]); ctx.rotate(r[2]); ctx.fillStyle = 'rgba(255,140,0,.85)'; ctx.beginPath(); ctx.moveTo(-1.2, -.5); ctx.lineTo(-3 - Math.random(), 0); ctx.lineTo(-1.2, .5); ctx.fill(); ctx.fillStyle = '#e0e0e0'; ctx.beginPath(); ctx.roundRect(-1.4, -.6, 2.8, 1.2, .5); ctx.fill(); ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(1.4, 0, .6, 0, 7); ctx.fill(); ctx.restore(); }

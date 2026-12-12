@@ -2,6 +2,7 @@
 // Deterministisch bei gleichem Input + dt. Der Client fährt damit sein eigenes Auto; Server und Client zählen Runden mit Race._progress.
 import { PHYS, CAR } from './config.mjs';
 import { polyDistance, segIntersect } from './geometry.mjs';
+import { kidsAt, KID } from './places.mjs';
 
 export const NO_INPUT = Object.freeze({ throttle: 0, brake: 0, steer: 0, handbrake: false });
 
@@ -38,6 +39,20 @@ function collide(car, world) {
   }
 }
 
+// Schulkinder auf der Fahrbahn: Berührung = kurze Betäubung (wie Sonnenfinsternis), Auto wird fast gestoppt
+function kidCollide(car, spots, t) {
+  const fx = Math.cos(car.heading), fy = Math.sin(car.heading), lim = KID.r + CAR.circleR;
+  for (const s of spots) {
+    if (Math.hypot(car.x - s.x, car.y - s.y) > s.hw + 9) continue;
+    for (const k of kidsAt(s, t)) {
+      if (!k.walking) continue;
+      for (const off of CAR.circleOffsets) if (Math.hypot(car.x + fx * off - k.x, car.y + fy * off - k.y) < lim) {
+        car.stunT = KID.stun; car.vx *= 0.25; car.vy *= 0.25; car.kidHits = (car.kidHits || 0) + 1; return;
+      }
+    }
+  }
+}
+
 export function stepCar(car, input, dt, world) {
   const P = PHYS;
   car.onRoad = world.onRoad(car.x, car.y);
@@ -46,7 +61,9 @@ export function stepCar(car, input, dt, world) {
   const stunned = car.stunT > 0;
   if (stunned) { car.stunT -= dt; car.spin = (car.spin || 0) + 14 * dt; input = NO_INPUT; car.vx -= car.vx * 2.2 * dt; car.vy -= car.vy * 2.2 * dt; } else car.spin = 0;
   const mul = (car.mulT > 0 ? (car.mulT -= dt, car.mul || 1) : 1) * (car.bal || 1);   // Lehrer-Effekt × Ausgleich (Letzte schneller, Erste langsamer)      // Lehrer-Effekt: Tempo ×2 / ×0,5
-  const maxv = (car.onRoad ? P.maxSpeed : P.maxSpeedGrass) * (boost ? 1.45 : 1) * mul;
+  const clk = world.clock || 0, placesOn = clk > KID.startAfter;     // Orte wirken erst nach der Startphase
+  let zone = 1; if (placesOn && world.zones) for (const z of world.zones) if (Math.hypot(car.x - z.x, car.y - z.y) < z.r) { zone = KID.zoneMul; break; }   // Zebrastreifen: automatisch langsamer
+  const maxv = (car.onRoad ? P.maxSpeed : P.maxSpeedGrass) * (boost ? 1.45 : 1) * mul * zone;
   let fx = Math.cos(car.heading), fy = Math.sin(car.heading);
   let vf = car.vx * fx + car.vy * fy, vl = -car.vx * fy + car.vy * fx;
 
@@ -74,6 +91,7 @@ export function stepCar(car, input, dt, world) {
 
   car.x += car.vx * dt; car.y += car.vy * dt;
   collide(car, world);
+  if (placesOn && world.kids && !(car.stunT > 0)) kidCollide(car, world.kids, clk);
   car.speed = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading);
 }
 
@@ -99,6 +117,7 @@ export class Race {
     }
     const running = this.phase === 'running';
     if (running) this.time += dt;
+    this.world.clock = running ? this.time : 0;
     for (const car of this.cars.values()) {
       const px = car.x, py = car.y;
       stepCar(car, running ? (this.inputs.get(car.id) || NO_INPUT) : NO_INPUT, dt, this.world);

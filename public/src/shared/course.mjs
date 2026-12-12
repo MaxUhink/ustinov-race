@@ -1,5 +1,6 @@
 // Rundkurs, Checkpoints, Richtungspfeile und Sackgassen-Absperrungen aus dem Straßennetz.
 // Reine Logik (kein DOM) -> läuft im Browser und auf dem Server.
+import { buildPlaces } from './places.mjs';
 import { COURSE } from './config.mjs';
 
 export function normName(s) {
@@ -224,5 +225,10 @@ export function buildCourse(world, cfg = COURSE) {
     return { x: p.x - p.ty * lat, y: p.y + p.tx * lat, heading: Math.atan2(p.ty, p.tx) };
   };
 
-  return { route, gates, arrows, barriers, spawn, graph: g, warnings, info, laps: cfg.laps, countdown: cfg.countdown, startNode };
+  // Orte (Zebrastreifen, Schulen, Bäcker …) mit Spezialeffekten
+  const places = buildPlaces(world.map, route);
+  world.zones = places.zones; world.kids = places.spots;
+  info.places = { kreuzungen: places.spots.length, boxen: places.boxes.length, marken: places.marks.length };
+
+  return { route, gates, arrows, barriers, spawn, graph: g, warnings, info, laps: cfg.laps, countdown: cfg.countdown, startNode, places };
 }

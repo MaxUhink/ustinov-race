@@ -58,3 +58,12 @@ test/                     npm test: Kollision, Raum mit 20 Spielern, Items, Lehr
 - Spielernamen und Gesamtwertung liegen nur im Arbeitsspeicher des Servers (keine Datenbank; nach einem Neustart oder Einschlafen des Servers ist die Gesamtwertung weg). Im Browser wird nur eine zufällige Kennung gespeichert, damit man nach dem Schließen sein Fahrzeug zurückbekommt. Trotzdem besser Vornamen oder Spitznamen verwenden.
 - Logo: Peter-Ustinov-Gesamtschule. Porträtfoto: Nutzungsrecht vor der Veröffentlichung klären (Quelle/Lizenz). Sprechblase: augenzwinkernder Spielgruß, als „kein echtes Zitat“ gekennzeichnet (`public/src/client/ustinov.mjs`).
 - Kartendaten © OpenStreetMap-Mitwirkende (ODbL).
+
+
+## Orte auf der Strecke (`public/places.json`)
+Liste mit `name`, `typ`, `lat`, `lon`, `strasse`, `sicher`. Typen und Wirkung:
+- `zebrastreifen`: Tempo 50 % im Umkreis von 10 m, Schulkinder queren alle 14 s (Berührung = 1 s betäubt).
+- `grundschule`, `kindergarten`: Kinder queren die Fahrbahn (mind. 35 m Abstand zwischen zwei Übergängen).
+- `baecker`: Boost-Box 🥐, `kiosk`: Raketen-Box 🍬 (nicht im Startbereich).
+- `kirche`, `haltestelle`: nur Markierung auf der Karte.
+Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 8 s des Rennens wirken die Orte nicht. Die Kinder laufen nach Rennzeit; jeder Browser berechnet sie selbst (leichte Abweichungen zwischen Geräten möglich).

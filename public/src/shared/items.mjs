@@ -41,5 +41,6 @@ export function placeBoxes(course, world, level = 'mittel') {
     }
   }
   if (out.length) { const e = out[Math.floor(out.length / 2)]; e.type = 'eclipse'; }   // genau eine Sonnenfinsternis-Box, immer an derselben Stelle
+  for (const b of course.places?.boxes || []) out.push({ id: out.length, x: b.x, y: b.y, type: b.type, icon: b.icon });   // Bäcker/Kiosk-Boxen
   return out;
 }

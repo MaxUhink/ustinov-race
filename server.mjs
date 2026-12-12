@@ -17,6 +17,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; ch
 const hostPassword = process.env.HOST_PASSWORD || Math.random().toString(36).slice(2, 8);
 
 const map = JSON.parse(fs.readFileSync(path.join(ROOT, 'map_data.json'), 'utf8'));
+try { map.places = JSON.parse(fs.readFileSync(path.join(ROOT, 'places.json'), 'utf8')); } catch { map.places = []; }
 const room = new Room(() => buildWorld(map), { hostPassword, log: m => console.log(new Date().toISOString().slice(11, 19), m) });
 // Strecken beim Start bauen: Fehler sofort sehen, erster Spielstart ohne Verzögerung
 for (const { id } of COURSES) { try { room.courseFor(id); } catch (e) { console.error('Strecke', id, 'nicht baubar:', e.message); } }

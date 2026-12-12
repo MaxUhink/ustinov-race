@@ -11,6 +11,7 @@ import { polyDistance } from '../public/src/shared/geometry.mjs';
 
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'map_data.json');
 const map = JSON.parse(fs.readFileSync(file, 'utf8'));
+try { map.places = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'places.json'), 'utf8')); } catch {}
 const laps = parseInt(process.argv[2], 10) || 2;
 console.log(map.meta.synthetic ? '*** SYNTHETISCHE DEMO-KARTE ***' : 'Echte OSM-Daten, erzeugt ' + map.meta.generated, map.meta.counts);
 

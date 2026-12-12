@@ -4,6 +4,11 @@ import { OVERPASS_URL, buildQuery, convert, fetchOverpass } from '../shared/osm.
 
 const KEY = 'ustinov-map-v1';
 export async function loadMap(setStatus) {
+  const r = await loadMapRaw(setStatus);
+  try { const pr = await fetch('places.json', { cache: 'no-cache' }); if (pr.ok) r.map.places = await pr.json(); } catch (e) { console.warn('places.json nicht lesbar', e); }
+  return r;
+}
+async function loadMapRaw(setStatus) {
   const q = new URLSearchParams(location.search);
   if (q.has('reload')) { try { localStorage.removeItem(KEY); } catch {} }
   let demo = null;

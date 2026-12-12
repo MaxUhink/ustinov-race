@@ -1,0 +1,35 @@
+// Orte: Kinder, Zebrastreifen, Bäcker-Boxen
+import fs from 'node:fs';
+import { buildWorld } from '../public/src/shared/world.mjs';
+import { buildCourse } from '../public/src/shared/course.mjs';
+import { courseConfig, COURSES } from '../public/src/shared/config.mjs';
+import { placeBoxes } from '../public/src/shared/items.mjs';
+import { kidsAt, KID } from '../public/src/shared/places.mjs';
+import { Race, stepCar, createCar, NO_INPUT } from '../public/src/shared/sim.mjs';
+let ok = 0, bad = 0; const t = (n, c) => { c ? ok++ : (bad++, console.log('FEHL', n)); };
+const map = JSON.parse(fs.readFileSync(new URL('../public/map_data.json', import.meta.url)));
+map.places = JSON.parse(fs.readFileSync(new URL('../public/places.json', import.meta.url)));
+const build = id => { const w = buildWorld(map); const c = buildCourse(w, { ...courseConfig(id) }); c.world = w; return c; };
+const lang = build('lang'), kurz = build('kurz');
+t('lang hat Querungen', lang.places.spots.length >= 2);
+t('Zebrastreifen hat Bremszone', lang.places.zones.length >= 1);
+t('Abstand der Querungen >= 35 m', lang.places.spots.every((a, i) => lang.places.spots.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) >= 35)));
+t('Bäcker-Box auf lang', lang.places.boxes.some(b => b.type === 'boost' && b.icon === '🥐'));
+t('kurz hat keinen Bäcker (Lerchenweg fehlt)', !kurz.places.boxes.some(b => b.icon === '🥐'));
+const boxes = placeBoxes(lang, lang.world, 'mittel'); t('Boxen enthalten 🥐', boxes.some(b => b.icon === '🥐'));
+t('Box-IDs eindeutig', new Set(boxes.map(b => b.id)).size === boxes.length);
+const sp = lang.places.spots[0];
+t('Kinder zeitlich begrenzt sichtbar', kidsAt(sp, 100).length >= 0 && [...Array(140)].some((_, i) => kidsAt(sp, i / 10 + 20).length === 0) && [...Array(140)].some((_, i) => kidsAt(sp, i / 10 + 20).length > 0));
+// Kind auf der Fahrbahn betäubt, Zebra-Bereich bremst, in der Startphase wirkt nichts
+const find = () => { for (let tt = 20; tt < 60; tt += 0.05) { const ks = kidsAt(sp, tt); if (ks.length && ks[0].walking) return [tt, ks[0]]; } };
+const [tk, kid] = find();
+const w = lang.world, car = createCar('x', { x: kid.x - sp.tx * 1.2, y: kid.y - sp.ty * 1.2, heading: Math.atan2(sp.ty, sp.tx) });
+w.clock = tk; car.vx = sp.tx * 10; car.vy = sp.ty * 10; stepCar(car, NO_INPUT, 1 / 60, w);
+t('Kind trifft Auto -> betäubt', car.stunT > 0 && car.kidHits === 1);
+const c2 = createCar('y', { x: kid.x - sp.tx * 1.2, y: kid.y - sp.ty * 1.2, heading: Math.atan2(sp.ty, sp.tx) }); w.clock = 3; c2.vx = sp.tx * 10; c2.vy = sp.ty * 10; stepCar(c2, NO_INPUT, 1 / 60, w);
+t('Startphase: keine Wirkung', !(c2.stunT > 0));
+const zs = lang.places.zones[0], c3 = createCar('z', { x: zs.x, y: zs.y, heading: Math.atan2(sp.ty, sp.tx) });
+w.clock = 1000; c3.vx = 30; c3.vy = 0; c3.heading = 0; for (let i = 0; i < 120; i++) stepCar(c3, { throttle: 1, brake: 0, steer: 0, handbrake: false }, 1 / 60, w);
+t('Zebra-Zone: Tempo begrenzt (< 20 m/s)', Math.hypot(c3.vx, c3.vy) < 20 || !w.onRoad(c3.x, c3.y));
+const race = new Race(lang.world, lang); race.addCar('a'); race.phase = 'running'; race.step(0.5); t('Race setzt Uhr', Math.abs(lang.world.clock - 0.5) < 1e-9);
+console.log(`places: ${ok} OK, ${bad} FEHL`); process.exit(bad ? 1 : 0);
