@@ -3,6 +3,7 @@ import { CAR, ROAD_STYLE, ROAD_WIDTH, DEFAULT_ROAD_WIDTH } from '../shared/confi
 import { ITEMS } from '../shared/items.mjs';
 import { kidsAt, PLACE_ICON } from '../shared/places.mjs';
 import { drawVehicle } from './vehicles.mjs';
+import { buildScenery } from './scenery.mjs';
 
 const imgRing = new Image(); imgRing.src = 'assets/pug-ring.png';
 const imgLogo = new Image(); imgLogo.src = 'assets/pug-logo.png';
@@ -31,6 +32,7 @@ export function createRenderer(canvas, world, course) {
     r.pts.forEach((p, i) => i ? g.path.lineTo(p[0], p[1]) : g.path.moveTo(p[0], p[1]));
   }
   const roadGroups = [...groups.values()].sort((a, b) => a.width - b.width);
+  const scenery = buildScenery(world);
 
   const buildingsPath = new Path2D(), schoolPath = new Path2D(), school2Path = new Path2D();
   for (const b of world.buildings) (b.main ? schoolPath : b.school ? school2Path : buildingsPath).addPath(poly(b.pts));
@@ -53,17 +55,7 @@ export function createRenderer(canvas, world, course) {
     ctx.save(); ctx.translate(c.x, c.y); ctx.scale(sc, sc); ctx.rotate(c.heading + (c.spin || 0));
     const L = CAR.length, W = CAR.width;
     if (c.boostT > 0 || (c.flags & 2)) { const f = 1.6 + Math.random() * 1.2; ctx.fillStyle = 'rgba(255,170,30,.9)'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * .3); ctx.lineTo(-L / 2 - f, 0); ctx.lineTo(-L / 2, W * .3); ctx.fill(); ctx.fillStyle = 'rgba(255,240,150,.95)'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * .15); ctx.lineTo(-L / 2 - f * .55, 0); ctx.lineTo(-L / 2, W * .15); ctx.fill(); }
-    if (c.kind && c.kind !== 'auto') drawVehicle(ctx, c.kind, color, c);
-    else {
-    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-L / 2 + .25, -W / 2 + .3, L, W);
-    ctx.fillStyle = '#151515';
-    for (const [x, y] of [[-L * .3, -W / 2 - .1], [L * .2, -W / 2 - .1], [-L * .3, W / 2 - .3], [L * .2, W / 2 - .3]]) ctx.fillRect(x - .5, y, 1.1, .4);
-    ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = .12;
-    ctx.beginPath(); ctx.roundRect(-L / 2, -W / 2, L, W, .5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-L * .22, -W * .38, L * .38, W * .76);
-    ctx.fillStyle = 'rgba(195,228,255,.95)'; ctx.fillRect(L * .16, -W * .36, L * .1, W * .72);
-    ctx.fillStyle = '#fff3a0'; ctx.fillRect(L / 2 - .3, -W / 2 + .15, .25, .4); ctx.fillRect(L / 2 - .3, W / 2 - .55, .25, .4);
-    }
+    drawVehicle(ctx, c.kind || 'auto', color, c);
     ctx.restore();
     if (label) {
       const fs = labelPx ? labelPx / cam.ppm : 1.6;
@@ -145,6 +137,8 @@ export function createRenderer(canvas, world, course) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = COL.grass; ctx.fillRect(0, 0, W, H);
     ctx.setTransform(k, 0, 0, k, W / 2, py); if (cam.a) ctx.rotate(cam.a); ctx.translate(-cam.x, -cam.y);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const vb = [vx0, vx1, vy0, vy1];
+    scenery.drawGround(ctx, vb);
 
     if (world.arena) drawArena();
     // Flächen
@@ -155,10 +149,14 @@ export function createRenderer(canvas, world, course) {
     for (const p of pitchPaths) { ctx.fill(p); ctx.stroke(p); }
 
     // Straßen: erst Einfassung, dann Belag
-    for (const g of roadGroups) { if (g.decor) continue; ctx.strokeStyle = COL.casing; ctx.lineWidth = g.width + 0.9; ctx.stroke(g.path); }
+    for (const g of roadGroups) { if (g.decor) continue; ctx.strokeStyle = '#cfcac0'; ctx.lineWidth = g.width + 3.4; ctx.stroke(g.path); }   // Gehweg
+    for (const g of roadGroups) { if (g.decor) continue; ctx.strokeStyle = COL.casing; ctx.lineWidth = g.width + 0.7; ctx.stroke(g.path); }  // Bordstein
     for (const g of roadGroups) {
-      ctx.strokeStyle = g.decor ? '#b3a898' : (ROAD_STYLE[g.kind] || ROAD_STYLE.default); ctx.lineWidth = g.width; ctx.stroke(g.path);
+      ctx.strokeStyle = g.decor ? '#c2b6a2' : (ROAD_STYLE[g.kind] || ROAD_STYLE.default); ctx.lineWidth = g.width; ctx.stroke(g.path);
     }
+    if (!view) { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = .22; ctx.lineCap = 'butt'; ctx.setLineDash([3, 4]);       // Mittellinie
+      for (const g of roadGroups) if (!g.decor && g.width >= 6) ctx.stroke(g.path);
+      ctx.setLineDash([]); ctx.lineCap = 'round'; }
     // Haupt-Rundkurs: durchgezogene Linie (Nebenstraßen/Sackgassen haben keine) + kleine Richtungs-Winkel
     const lw = view ? Math.max(1.2, 3 / cam.ppm) : 1.1;
     ctx.strokeStyle = 'rgba(40,30,0,.55)'; ctx.lineWidth = lw + .5; ctx.stroke(routePath);
@@ -201,7 +199,7 @@ export function createRenderer(canvas, world, course) {
 
     // Gebäude (mit Schatten)
     ctx.save(); ctx.translate(.9, .9); ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fill(buildingsPath); ctx.fill(schoolPath); ctx.fill(school2Path); ctx.restore();
-    ctx.fillStyle = COL.building; ctx.strokeStyle = COL.buildingEdge; ctx.lineWidth = .3; ctx.fill(buildingsPath); ctx.stroke(buildingsPath);
+    scenery.drawRoofs(ctx, vb);
     ctx.fillStyle = '#f5cfa6'; ctx.strokeStyle = '#b07a45'; ctx.lineWidth = .35; ctx.fill(school2Path); ctx.stroke(school2Path);
     ctx.fillStyle = COL.schoolB; ctx.strokeStyle = COL.schoolBEdge; ctx.lineWidth = .45; ctx.fill(schoolPath); ctx.stroke(schoolPath);
     if (world.mainSchool && world.mainSchoolCenter) {      // Schullogo groß auf dem Schulgelände
@@ -217,6 +215,8 @@ export function createRenderer(canvas, world, course) {
         }
       }
     }
+
+    scenery.drawTrees(ctx, vb);
 
     // Hindernisse am Straßenende: Reihe aus PUG-Farbkreisen (Kollisionsfläche = Platte, 4 m tief)
     for (const b of course.barriers) {

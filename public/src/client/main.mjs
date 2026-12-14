@@ -10,7 +10,7 @@ import { loadMap } from './mapsource.mjs';
 import { createNet } from './net.mjs';
 import { showPodium, fmtTime as fmt } from './podium.mjs';
 import { createAudio } from './audio.mjs';
-import { KINDS } from './vehicles.mjs';
+import { KINDS, drawVehicle } from './vehicles.mjs';
 import { GREETINGS, MOTTOS } from './ustinov.mjs';
 import { ITEMS, placeBoxes } from '../shared/items.mjs';
 const audio = createAudio();
@@ -265,13 +265,17 @@ function startOnline() {
   const drawSwatches = () => {
     for (const id of ['swatches', 'swatches2']) {
       const box = $(id); box.innerHTML = '';
-      for (const c of colors) { const d = document.createElement('div'); d.className = 'sw' + (c === myColor ? ' sel' : ''); d.style.background = c; d.onclick = () => { myColor = c; localStorage.setItem('ur-color', c); drawSwatches(); if (joined) net.send({ t: 'profile', color: c }); }; box.appendChild(d); }
+      for (const c of colors) { const d = document.createElement('div'); d.className = 'sw' + (c === myColor ? ' sel' : ''); d.style.background = c; d.onclick = () => { myColor = c; localStorage.setItem('ur-color', c); drawSwatches(); drawKinds(); if (joined) net.send({ t: 'profile', color: c }); }; box.appendChild(d); }
     }
+  };
+  const preview = (cv, k) => {          // echte Fahrzeug-Zeichnung in der gewählten Farbe als Vorschau
+    const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
+    g.setTransform(0, -19, 19, 0, cv.width / 2, cv.height / 2); drawVehicle(g, k, myColor, { speed: 0 });
   };
   const drawKinds = () => {
     for (const id of ['kinds', 'kinds2']) {
       const box = $(id); box.innerHTML = '';
-      for (const [k, v] of Object.entries(KINDS)) { const b = document.createElement('button'); b.className = 'kb' + (k === myKind ? ' sel' : ''); b.innerHTML = `<span class="ic">${v.icon}</span>${v.name}`; b.onclick = () => { myKind = k; localStorage.setItem('ur-kind', k); drawKinds(); if (joined) net.send({ t: 'profile', kind: k }); }; box.appendChild(b); }
+      for (const [k, v] of Object.entries(KINDS)) { const b = document.createElement('button'); b.className = 'kb' + (k === myKind ? ' sel' : ''); b.innerHTML = `<canvas class="kpv" width="92" height="104"></canvas>${v.name}`; preview(b.firstChild, k); b.onclick = () => { myKind = k; localStorage.setItem('ur-kind', k); drawKinds(); if (joined) net.send({ t: 'profile', kind: k }); }; box.appendChild(b); }
     }
   };
   const opt = (ids, key, cls, inv = false) => {      // Schalter, der in localStorage gemerkt wird und eine Body-Klasse setzt
