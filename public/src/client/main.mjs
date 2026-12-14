@@ -224,7 +224,7 @@ function arenaHud(s, car) {
   if (s.mode === 'soccer') {
     const sc = s.score || { r: 0, b: 0 }, tl = s.golden ? 'Golden Goal!' : s.left != null ? `noch ${Math.floor(s.left / 60)}:${String(s.left % 60).padStart(2, '0')}` : '';
     $('hud').innerHTML = `<div class="score"><b class="r">${sc.r}</b> : <b class="b">${sc.b}</b></div><div class="tl">${tl}${s.balls?.length > 1 ? ` · ${s.balls.length} Bälle` : ''}</div>` +
-      (s.carry ? '<div class="bal down">⚽ Du hast den Ball (−10 %)</div>' : '');
+      (s.ng > 0 ? `<div class="bal down">🔒 Tore zählen erst in ${s.ng} s</div>` : '') + (s.carry ? '<div class="bal down">⚽ Du hast den Ball (−10 %)</div>' : '');
     $('center').textContent = race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'ANSTOSS!' : '');
   } else {
     $('hud').innerHTML = `<div>🏟️ Übungsplatz<small>${s.mode === 'sandbox' ? 'Nur du siehst das – üben, bis es losgeht' : 'Freies Fahren, Items ausprobieren'}</small></div>` + speed;
@@ -286,11 +286,11 @@ function startOnline() {
     $('cnt').textContent = lobbyMsg.players.length;
     $('plist').innerHTML = lobbyMsg.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${KINDS[p.kind]?.icon || ''} ${p.name.replace(/[<>&]/g, '')}</li>`).join('');
     const busy = lobbyMsg.phase !== 'lobby';
-    const st = lobbyMsg.settings, soccer = st.mode === 'soccer';
+    const st = lobbyMsg.settings, soccer = st.mode === 'soccer', teams = soccer || (st.mode === 'race' && st.teamRace);
     $('waitTitle').textContent = busy ? 'Siegerehrung läuft' : 'Warte auf den Start';
-    drawTeams(soccer, st);
+    drawTeams(teams, st);
     if (!busy && st.mode !== 'race') { $('waitInfo').textContent = soccer ? `⚽ Fußball im Ustinov-Stadion · ${st.endType === 'zeit' ? st.endValue + ' Minuten' : 'bis ' + st.endValue + ' Tore'} – die Lehrkraft startet gleich.` : '🏟️ Gemeinsamer Übungsplatz – die Lehrkraft startet gleich.'; return; }
-    $('waitInfo').textContent = busy ? 'Gleich geht es mit dem nächsten Rennen weiter.' : `Strecke: ${courses.find(c => c.id === lobbyMsg.settings.course)?.label || lobbyMsg.settings.course} · ${lobbyMsg.settings.laps} Runden – die Lehrkraft startet, sobald alle da sind.`;
+    $('waitInfo').textContent = busy ? 'Gleich geht es mit dem nächsten Rennen weiter.' : `${st.teamRace ? '🔴🔵 Team-Rennen · ' : ''}Strecke: ${courses.find(c => c.id === lobbyMsg.settings.course)?.label || lobbyMsg.settings.course} · ${lobbyMsg.settings.laps} Runden – die Lehrkraft startet, sobald alle da sind.`;
   };
   // Fußball-Teams in der Lobby: beitreten (bei „Selbst wählen“), Tauschanfrage an Spieler des anderen Teams
   const drawTeams = (soccer, st) => {

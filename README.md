@@ -67,3 +67,8 @@ Liste mit `name`, `typ`, `lat`, `lon`, `strasse`, `sicher`. Typen und Wirkung:
 - `baecker`: Boost-Box 🥐, `kiosk`: Raketen-Box 🍬 (nicht im Startbereich).
 - `kirche`, `haltestelle`: nur Markierung auf der Karte.
 Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 8 s des Rennens wirken die Orte nicht. Die Kinder laufen nach Rennzeit; jeder Browser berechnet sie selbst (leichte Abweichungen zwischen Geräten möglich).
+
+
+## Team-Rennen und Fußball (Ergänzung)
+- **Team-Rennen:** In der Rennleitung unter „Rennen“ ankreuzen. Rot gegen Blau (Einteilung zufällig, selbst gewählt oder durch die Lehrkraft). Jede Person im Ziel bringt ihrem Team 1 Punkt, die ersten 3 im Ziel je 2 Punkte. Die Siegerehrung zeigt die Teamwertung und den Gesamtstand über mehrere Team-Rennen (wird mit „Gesamtwertung zurücksetzen“ gelöscht).
+- **Fußball:** Spielfeld 220 × 136 m, Tore 30 m breit. Die Aufstellung wird bei jedem Anstoß neu ausgelost (beide Teams gespiegelt aus denselben Plätzen). In den ersten 5 s nach jedem Anstoß zählt kein Tor (Ball springt aus dem Tor zurück, Anzeige „🔒 Tore zählen erst in x s“).

@@ -1,20 +1,22 @@
 // Fußball-Modus im „Ustinov-Stadion“. Der Server rechnet Ball, Ballbesitz, Tore, Fähigkeiten und Raketen;
 // die Fahrzeuge fahren wie im Rennen in jedem Browser selbst und melden ihre Position.
-import { ARENA } from '../public/src/shared/arena.mjs';
+import { ARENA, soccerFormation } from '../public/src/shared/arena.mjs';
 
 export const TEAM_COLOR = { r: '#e53935', b: '#1e88e5' };
 export const TEAM_NAME = { r: 'Rot', b: 'Blau' };
 export const ABIL = {                       // Fähigkeiten: Dauer und Abklingzeit (s)
   boost: { d: 3, cd: 8 }, rocket: { cd: 10 }, shield: { d: 3, cd: 12 }
 };
+export const NO_GOAL = 5;                 // s nach jedem Anstoß, in denen kein Tor zählt
 const F = ARENA.soccer, BALL_R = 1.3, PICK = 3.2, CONTACT = 4.2, STEAL_TIME = 2, R_SPEED = 60, R_LIFE = 1.5, R_HIT = 2.8;
 const r1 = v => Math.round(v * 10) / 10;
 
 export class Soccer {
   constructor(room) {
     this.room = room; this.balls = []; this.score = { r: 0, b: 0 }; this.rockets = []; this.uid = 1;
-    this.scorers = new Map(); this.golden = false; this.pause = 0; this.lastGoal = null;
+    this.scorers = new Map(); this.golden = false; this.pause = 0; this.lastGoal = null; this.noGoalUntil = 0; this.lockMsgAt = -9;
   }
+  lockLeft() { return Math.max(0, this.noGoalUntil - (this.room.race?.time || 0)); }
   racers() { return [...this.room.players.values()].filter(p => p.car); }
   start() {
     this.score = { r: 0, b: 0 }; this.scorers.clear(); this.golden = false; this.rockets = []; this.lastGoal = null;
@@ -23,10 +25,12 @@ export class Soccer {
   }
   // Anstoß: alle auf ihre Startplätze, genau ein Ball in der Mitte
   kickoff(sendReset = true) {
-    const R = this.room, cnt = { r: 0, b: 0 };
-    for (const p of this.racers()) {
-      const pose = R.course.spawn(cnt[p.team]++, p.team);
-      Object.assign(p.car, { x: pose.x, y: pose.y, heading: pose.heading, vx: 0, vy: 0 }); p.lastT = 0; p.contact = 0;
+    const R = this.room, ps = this.racers(), by = { r: ps.filter(p => p.team === 'r'), b: ps.filter(p => p.team !== 'r') };
+    const form = soccerFormation(by.r.length, by.b.length), idx = { r: 0, b: 0 };
+    this.noGoalUntil = (R.race?.time || 0) + NO_GOAL; this.lockMsgAt = -9;
+    for (const p of ps) {
+      const tm = p.team === 'r' ? 'r' : 'b', pose = form[tm][idx[tm]++];
+      Object.assign(p.car, { x: pose.x, y: pose.y, heading: pose.heading, vx: 0, vy: 0 }); p.lastT = 0; p.contact = 0; p.p0 = pose;
       if (sendReset) p.conn?.send({ t: 'reset', x: pose.x, y: pose.y, h: pose.heading });
     }
     this.balls = [{ id: this.uid++, x: 0, y: 0, vx: 0, vy: 0, carrier: null, shotBy: null, shotAt: -9 }];
@@ -65,7 +69,10 @@ export class Soccer {
         const p = R.players.get(b.carrier);
         if (!p || !p.car || !p.connected) { b.carrier = null; continue; }
         const c = p.car; b.x = c.x + Math.cos(c.heading) * 2.9; b.y = c.y + Math.sin(c.heading) * 2.9; b.vx = c.vx || 0; b.vy = c.vy || 0;
-        if (Math.abs(b.x) > F.L / 2 + BALL_R && Math.abs(b.y) < F.goalW / 2) return this.goal(b.x > 0 ? 'r' : 'b', b);   // ins Tor geführt
+        if (Math.abs(b.x) > F.L / 2 + BALL_R && Math.abs(b.y) < F.goalW / 2) {   // ins Tor geführt
+          if (this.lockLeft() <= 0) return this.goal(b.x > 0 ? 'r' : 'b', b);
+          this.lockBounce(b, p); continue;                                        // Torsperre nach dem Anstoß: Ball springt zurück
+        }
         // Ball abnehmen: 2 s Kontakt mit einem Gegner – oder sofort durch einen Gegner mit Schild. Ballträger mit Schild ist immun.
         const shielded = p.shieldUntil > t, opp = ps.filter(q => q.team !== p.team && q.stunUntil <= t && Math.hypot(q.car.x - c.x, q.car.y - c.y) < CONTACT);
         if (shielded || !opp.length) { p.contact = 0; continue; }
@@ -78,7 +85,7 @@ export class Soccer {
       const sub = 4, h = dt / sub;
       for (let i = 0; i < sub; i++) {
         b.x += b.vx * h; b.y += b.vy * h; const f = Math.exp(-0.7 * h); b.vx *= f; b.vy *= f;
-        const hw = F.W / 2 - BALL_R, hl = F.L / 2 - BALL_R, inGoal = Math.abs(b.y) < F.goalW / 2 - BALL_R;
+        const hw = F.W / 2 - BALL_R, hl = F.L / 2 - BALL_R, inGoal = Math.abs(b.y) < F.goalW / 2 - BALL_R && this.lockLeft() <= 0;
         if (b.y < -hw) { b.y = -hw; b.vy = Math.abs(b.vy) * 0.8; } if (b.y > hw) { b.y = hw; b.vy = -Math.abs(b.vy) * 0.8; }
         if (!inGoal) { if (b.x < -hl) { b.x = -hl; b.vx = Math.abs(b.vx) * 0.8; } if (b.x > hl) { b.x = hl; b.vx = -Math.abs(b.vx) * 0.8; } }
         else if (Math.abs(b.x) > F.L / 2 + BALL_R) return this.goal(b.x > 0 ? 'r' : 'b', b);     // rechts liegt das Tor von Blau -> Tor für Rot
@@ -104,6 +111,11 @@ export class Soccer {
       if (b) { b.carrier = null; b.shotBy = hit.id; b.shotAt = t; b.vx = Math.cos(r.h) * 10; b.vy = Math.sin(r.h) * 10; }
     }
   }
+  lockBounce(b, p) {         // in den ersten Sekunden nach dem Anstoß zählt kein Tor
+    const R = this.room, t = R.race.time, s = Math.sign(b.x);
+    b.carrier = null; b.shotBy = p?.id ?? null; b.shotAt = t; b.x = s * (F.L / 2 - BALL_R - 1); b.vx = -s * 8; b.vy = 0;
+    if (p && t - this.lockMsgAt > 2) { this.lockMsgAt = t; p.conn?.send({ t: 'ev', k: 'msg', big: true, text: `🔒 Noch ${Math.ceil(this.lockLeft())} s – direkt nach dem Anstoß zählt kein Tor!` }); }
+  }
   event(p, text) { for (const q of this.room.players.values()) q.conn?.send({ t: 'ev', k: 'msg', text, big: false }); }
   goal(team, b) {
     const R = this.room, p = R.players.get(b.carrier ?? b.shotBy);
@@ -125,7 +137,7 @@ export class Soccer {
   }
   stateFor() {
     return { balls: this.balls.map(b => [b.id, r1(b.x), r1(b.y), r1(b.vx), r1(b.vy), b.carrier ?? 0]), score: this.score, left: this.timeLeft() === null ? null : Math.ceil(this.timeLeft()),
-      golden: this.golden, pause: this.pause > 0, srk: this.rockets.map(r => [r1(r.x), r1(r.y), Math.round(r.h * 100) / 100]) };
+      golden: this.golden, pause: this.pause > 0, ng: Math.ceil(this.lockLeft()), srk: this.rockets.map(r => [r1(r.x), r1(r.y), Math.round(r.h * 100) / 100]) };
   }
   results() {
     const s = this.score, winner = s.r > s.b ? 'r' : s.b > s.r ? 'b' : null;

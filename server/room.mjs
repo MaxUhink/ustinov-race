@@ -39,9 +39,9 @@ export class Room {
     this.courses = new Map();
     this.players = new Map();      // id -> {id, token, name, color, conn, connected, car, lastT}
     this.hosts = new Set();        // Verbindungen der Lehrkraft
-    this.settings = { course: 'lang', laps: 3, grid: false, obstacles: 'mittel', items: 'mittel', mode: 'race', teamMode: 'zufall', endType: 'zeit', endValue: 3 };
+    this.settings = { course: 'lang', laps: 3, grid: false, obstacles: 'mittel', items: 'mittel', mode: 'race', teamMode: 'zufall', teamRace: false, endType: 'zeit', endValue: 3 };
     this.soccer = new Soccer(this); this.dummies = []; this.swaps = new Map();   // grid: Startaufstellung nach dem letzten Rennen (Führende hinten)
-    this.totals = new Map();       // Gesamtwertung: token -> {name, color, kind, points, races, wins}
+    this.totals = new Map(); this.teamTotals = { r: 0, b: 0 }; this.teamRaces = 0; this.raceTeams = false;       // Gesamtwertung: token -> {name, color, kind, points, races, wins}
     this.lastOrder = [];           // Tokens in der Reihenfolge des letzten Rennens
     this.phase = 'lobby';          // lobby | countdown | running | finished
     this.fails = []; this.lockUntil = 0;
@@ -55,6 +55,8 @@ export class Room {
     return this.courses.get(key);
   }
   get arena() { return this.course?.arena || null; }
+  lobbyTeams() { return this.settings.mode === 'soccer' || (this.settings.mode === 'race' && this.settings.teamRace); }   // Teams in der Lobby (Fußball oder Team-Rennen)
+  teamsOn() { return this.arena === 'soccer' || !!this.raceTeams; }                                                      // Teams im laufenden Spiel
   // ---- Teams (Fußball) ----
   balanceTeam() { const n = { r: 0, b: 0 }; for (const p of this.players.values()) if (p.team) n[p.team]++; return n.r <= n.b ? 'r' : 'b'; }
   autoTeams(all = false) {
@@ -114,7 +116,7 @@ export class Room {
       if (this.players.size >= MAX_PLAYERS) return conn.send({ t: 'error', msg: 'Der Raum ist voll.' });
       p = { id: this.nextId++, token: token || Math.random().toString(36).slice(2), name: this.uniqueName(cleanName(m.name) || 'Fahrer'), color: this.validColor(m.color), kind: KINDS.includes(m.kind) ? m.kind : 'auto', conn, connected: true, car: null, lastT: 0 };
       this.players.set(p.id, p); conn.player = p; this.setSay(p, m.say); p.team = null;
-      if (this.settings.mode === 'soccer' && this.settings.teamMode === 'zufall') p.team = this.balanceTeam();
+      if (this.lobbyTeams() && this.settings.teamMode === 'zufall') p.team = this.balanceTeam();
       if (this.phase === 'countdown' || this.phase === 'running') this.lateJoin(p);   // Nachzügler steigen hinten ins laufende Rennen ein
     }
     conn.send({ t: 'welcome', id: p.id, token: p.token, colors: COLORS, courses: COURSES.map(c => ({ id: c.id, label: c.label })) });
@@ -131,7 +133,7 @@ export class Room {
     p.lastGood = { x: p.car.x, y: p.car.y };
   }
   lateJoin(p) {
-    if (this.arena === 'soccer' && !p.team) p.team = this.balanceTeam();
+    if (this.teamsOn() && !p.team) p.team = this.balanceTeam();
     const slot = Math.max(-1, ...[...this.players.values()].filter(q => q.car).map(q => q.slot)) + 1;
     this.prepCar(p, slot);
     if (this.arena) { const pose = this.course.spawn(this.arena === 'soccer' ? [...this.players.values()].filter(q => q.car && q.team === p.team).length - 1 : slot, p.team); Object.assign(p.car, pose); p.p0 = pose; }
@@ -140,7 +142,7 @@ export class Room {
     this.log(`${p.name} steigt ins laufende Rennen ein (Startplatz ${slot + 1})`);
   }
   chooseTeam(p, team) {        // „Selbst wählen“: einmal beitreten, danach fest (Tausch nur über Anfrage); max. 1 Spieler Unterschied
-    if (!p || this.phase !== 'lobby' || this.settings.mode !== 'soccer' || this.settings.teamMode !== 'wahl' || p.team || !TEAM_COLOR[team]) return;
+    if (!p || this.phase !== 'lobby' || !this.lobbyTeams() || this.settings.teamMode !== 'wahl' || p.team || !TEAM_COLOR[team]) return;
     const n = { r: 0, b: 0 }; for (const q of this.players.values()) if (q.team) n[q.team]++;
     if (n[team] > n[team === 'r' ? 'b' : 'r']) return p.conn?.send({ t: 'ev', k: 'msg', text: `Team ${TEAM_NAME[team]} ist gerade voller – bitte das andere wählen.` });
     p.team = team; this.broadcastLobby();
@@ -189,13 +191,14 @@ export class Room {
       if (LEVELS.includes(m.obstacles)) this.settings.obstacles = m.obstacles;
       if (LEVELS.includes(m.items)) this.settings.items = m.items;
       if (MODES.includes(m.mode)) this.settings.mode = m.mode;
+      if (typeof m.teamRace === 'boolean') this.settings.teamRace = m.teamRace;
       if (TEAM_MODES.includes(m.teamMode) && m.teamMode !== this.settings.teamMode) {
         this.settings.teamMode = m.teamMode;
         if (m.teamMode === 'zufall') this.autoTeams(true); else if (m.teamMode === 'wahl') for (const p of this.players.values()) p.team = null;
       }
       if (m.endType === 'zeit' || m.endType === 'tore') this.settings.endType = m.endType;
       const ev = Math.round(Number(m.endValue)); if (ev >= 1 && ev <= 15) this.settings.endValue = ev;
-      if (this.settings.mode === 'soccer' && this.settings.teamMode === 'zufall') this.autoTeams();
+      if (this.lobbyTeams() && this.settings.teamMode === 'zufall') this.autoTeams();
       this.broadcastLobby();
     } else if (m.t === 'kick') {
       const p = this.players.get(m.id); if (!p) return;
@@ -215,7 +218,7 @@ export class Room {
     else if (m.t === 'ball' && this.arena === 'soccer' && this.phase === 'running' && this.soccer.pause <= 0) {
       const before = this.soccer.balls.length, n = this.soccer.setBalls(before + (m.d > 0 ? 1 : -1));
       if (n !== before) this.broadcast({ t: 'ev', k: 'msg', big: true, text: n > before ? `⚽ Achtung: Ein weiterer Ball ist im Spiel! (${n} Bälle)` : `⚽ Ein Ball wurde entfernt – noch ${n} ${n === 1 ? 'Ball' : 'Bälle'}.` });
-    } else if (m.t === 'resetTotals') { this.totals.clear(); this.lastOrder = []; this.broadcastLobby(); }
+    } else if (m.t === 'resetTotals') { this.totals.clear(); this.teamTotals = { r: 0, b: 0 }; this.teamRaces = 0; this.lastOrder = []; this.broadcastLobby(); }
     else if (m.t === 'fx') this.hostFx(m.k);
     else if (m.t === 'start') this.start();
     else if (m.t === 'end' && (this.phase === 'running' || this.phase === 'countdown')) this.finishRace(true);
@@ -254,7 +257,9 @@ export class Room {
     }
     order.forEach((p, i) => this.prepCar(p, i));
     this.dummies = [];
-    if (mode === 'soccer') { this.autoTeams(); this.soccer.start(); }
+    this.raceTeams = mode === 'race' && this.settings.teamRace;
+    if (mode === 'soccer' || this.raceTeams) this.autoTeams();
+    if (mode === 'soccer') this.soccer.start();
     if (mode === 'practice') for (let i = 0; i < 3; i++) {      // Übungsfahrzeuge als Ziele für Rakete & Co.
       const pose = dummyPose(i, 0), car = this.race.addCar(-(i + 1), 0); Object.assign(car, pose);
       this.dummies.push({ id: -(i + 1), name: `Übungsauto ${i + 1}`, color: '#9e9e9e', kind: 'auto', car, dummy: true, connected: true, stunUntil: 0, boostUntil: 0, ramUntil: 0 });
@@ -267,7 +272,7 @@ export class Room {
   }
 
   pubInfo(p) {      // was alle über einen Spieler wissen (im Fußball in Teamfarbe; Startpose für Fußball/Übungsplatz)
-    return { id: p.id, name: p.name, color: this.arena === 'soccer' && p.team ? TEAM_COLOR[p.team] : p.color, kind: p.kind, slot: p.slot, team: this.arena === 'soccer' ? p.team : undefined,
+    return { id: p.id, name: p.name, color: this.teamsOn() && p.team ? TEAM_COLOR[p.team] : p.color, kind: p.kind, slot: p.slot, team: this.teamsOn() ? p.team : undefined,
       pose: this.arena && p.car ? { x: p.car.x, y: p.car.y, heading: p.car.heading } : undefined };
   }
   toLobby() {
@@ -281,7 +286,7 @@ export class Room {
     const p = conn.player; if (!p || !p.car || this.phase !== 'running') return;
     const car = p.car, now = Date.now(), dt = Math.min((now - (p.lastT || now - 50)) / 1000, 1);
     const x = num(m.x), y = num(m.y);
-    if (m.tp && this.arena) { if (Math.abs(x) > 80 || Math.abs(y) > 55) return this.reset(p); }   // Arena: Zurücksetzen auf den Startplatz
+    if (m.tp && this.arena) { const A = this.world.arena; if (Math.abs(x) > A.L / 2 + 10 || Math.abs(y) > A.W / 2 + 10) return this.reset(p); }   // Arena: Zurücksetzen auf den Startplatz
     else if (m.tp) {                                                   // Zurücksetzen (Taste R): nur nahe am letzten Checkpoint erlaubt
       const gs = this.course.gates, g = gs[(car.next - 1 + gs.length) % gs.length];
       if (Math.hypot(x - g.x, y - g.y) > 15) return this.reset(p);
@@ -390,7 +395,7 @@ export class Room {
       p.conn.send({ ...base, me: { ...extra, bal: this.arena === 'soccer' ? (extra.carry ? 0.9 : 1) : (bal.get(p.id) || 1), item: p.item, rank: rankOf.get(p.id), lap: c.lap, next: c.next, fin: c.finished, best: c.best, laps: c.lapTimes.map(r2), lapStart: r2(c.lapStart) } });
     }
     if (this.hosts.size) {
-      const board = carsOf.map(p => ({ id: p.id, name: p.name, color: this.arena === 'soccer' && p.team ? TEAM_COLOR[p.team] : p.color, kind: p.kind, lap: p.car.lap, fin: p.car.finished, best: p.car.best, on: p.connected, team: p.team }));
+      const board = carsOf.map(p => ({ id: p.id, name: p.name, color: this.teamsOn() && p.team ? TEAM_COLOR[p.team] : p.color, kind: p.kind, lap: p.car.lap, fin: p.car.finished, best: p.car.best, on: p.connected, team: p.team }));
       for (const h of this.hosts) h.send({ ...base, board });
     }
   }
@@ -428,6 +433,12 @@ export class Room {
     const withBest = list.filter(e => e.best !== null).sort((a, b) => a.best - b.best);
     const fastest = withBest.length ? { id: withBest[0].id, name: withBest[0].name, color: withBest[0].color, time: withBest[0].best } : null;
     this.results = { t: 'results', laps: this.settings.laps, course: this.settings.course, forced: !!forced, list, fastest, total: this.totalList(), raceCount: this.raceCountTotal() };
+    if (this.raceTeams) {                                          // Team-Rennen: jede Person im Ziel 1 Punkt, die ersten 3 doppelt (2 Punkte)
+      const score = { r: 0, b: 0 }, teams = { r: [], b: [] };
+      for (const p of order) { const e = list.find(x => x.id === p.id); e.team = p.team; e.color = TEAM_COLOR[p.team] || e.color; teams[p.team]?.push(p.name); if (e.finished) { e.tpoints = e.place <= 3 ? 2 : 1; score[p.team] += e.tpoints; } }
+      for (const k of ['r', 'b']) this.teamTotals[k] += score[k];
+      this.results.teamRace = { score, winner: score.r > score.b ? 'r' : score.b > score.r ? 'b' : null, teams, total: { ...this.teamTotals }, races: ++this.teamRaces };
+    }
     this.broadcast(this.results); this.broadcastLobby();
     this.log(`Rennen beendet: ${list.filter(l => l.finished).length}/${list.length} im Ziel`);
   }

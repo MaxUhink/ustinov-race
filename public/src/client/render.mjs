@@ -80,9 +80,10 @@ export function createRenderer(canvas, world, course) {
       for (let i = 0; i < A.L / 10; i++) { ctx.fillStyle = i % 2 ? '#5aa04a' : '#64ad53'; ctx.fillRect(-hl + i * 10, -hw, 10, A.W); }
       ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = .35;
       ctx.strokeRect(-hl, -hw, A.L, A.W); ctx.beginPath(); ctx.moveTo(0, -hw); ctx.lineTo(0, hw); ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 0, 9.15, 0, Math.PI * 2); ctx.stroke();
-      for (const s of [-1, 1]) { ctx.strokeRect(s < 0 ? -hl : hl - 16.5, -20, 16.5, 40); ctx.strokeRect(s < 0 ? -hl : hl - 5.5, -9.2, 5.5, 18.4); }
-      if (ready(imgRing)) { ctx.globalAlpha = .55; ctx.drawImage(imgRing, -8, -8, 16, 16); ctx.globalAlpha = 1; }
+      const k = A.W / 68;                             // Markierungen wachsen mit dem Feld (Maße für 68 m Breite)
+      ctx.beginPath(); ctx.arc(0, 0, 9.15 * k, 0, Math.PI * 2); ctx.stroke();
+      for (const s of [-1, 1]) { ctx.strokeRect(s < 0 ? -hl : hl - 16.5 * k, -20 * k, 16.5 * k, 40 * k); ctx.strokeRect(s < 0 ? -hl : hl - 5.5 * k, -9.2 * k, 5.5 * k, 18.4 * k); }
+      if (ready(imgRing)) { ctx.globalAlpha = .55; ctx.drawImage(imgRing, -8 * k, -8 * k, 16 * k, 16 * k); ctx.globalAlpha = 1; }
       for (const s of [-1, 1]) {                       // Tore: links Rot verteidigt, rechts Blau
         const x0 = s < 0 ? -hl - A.goalD : hl, g = A.goalW / 2;
         ctx.fillStyle = s < 0 ? 'rgba(229,57,53,.35)' : 'rgba(30,136,229,.35)'; ctx.fillRect(x0, -g, A.goalD, A.goalW);

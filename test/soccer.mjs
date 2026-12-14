@@ -52,16 +52,23 @@ const last = (c, t, f = () => true) => [...c.q].reverse().find(m => m.t === t &&
   // Schuss + Tor
   for (const p of P) place(p, -40, 30 - P.indexOf(p) * 4);
   room.tick(1.1);
-  ball.carrier = red[0].id; place(red[0], 40, 0, 0); room.tick(0.07);
+  ball.carrier = red[0].id; place(red[0], 95, 0, 0); room.tick(0.07);
   room.message(cs[P.indexOf(red[0])], { t: 'shoot', p: 1 }); ok(ball.carrier === null && ball.vx > 40, 'Voll aufgeladener Schuss in Fahrtrichtung');
   for (let i = 0; i < 20 && S.score.r === 0; i++) room.tick(0.07);
   ok(S.score.r === 1 && last(cs[1], 'ev', m => m.k === 'goal')?.name === red[0].name, 'Tor für Rot wird allen gemeldet');
   room.message(host, { t: 'ball', d: 1 }); ok(S.balls.length === 0, 'Während der Torpause kein Ball'); room.tick(2.6);
   ok(S.balls.length === 1 && Math.abs(red[0].car.x) > 5 && last(cs[0], 'reset'), 'Nach dem Tor: Anstoß mit genau einem Ball');
+  // Torsperre: in den ersten 5 s nach dem Anstoß zählt kein Tor
+  ok(S.lockLeft() > 4.5 && last(cs[0], 's').ng >= 4, 'Nach dem Anstoß 5 s Torsperre (Anzeige)');
+  { const bl = S.balls[0], sc = S.score.r; bl.carrier = red[0].id; place(red[0], 109, 0, 0); room.tick(0.07);
+    ok(S.score.r === sc && bl.carrier === null && bl.vx < 0, 'Ball im Tor während der Sperre zählt nicht (springt zurück)');
+    bl.carrier = null; bl.x = 105; bl.y = 0; bl.vx = 45; bl.vy = 0; bl.shotBy = red[1].id; bl.shotAt = room.race.time; for (let i = 0; i < 8; i++) room.tick(0.07);
+    ok(S.score.r === sc, 'Geschossener Ball zählt während der Sperre nicht'); }
+  room.tick(5); place(red[0], -40, 30);
   room.message(host, { t: 'ball', d: 1 }); room.message(host, { t: 'ball', d: 1 });
   ok(S.balls.length === 3 && last(cs[2], 'ev', m => m.k === 'msg' && m.big)?.text.includes('3 Bälle'), 'Lehrkraft fügt Bälle hinzu, alle bekommen eine Meldung');
   room.message(host, { t: 'ball', d: -1 }); ok(S.balls.length === 2, 'Ball entfernen');
-  S.balls.length = 1; const b2 = S.balls[0]; b2.carrier = null; b2.x = 50; b2.y = 0; b2.vx = 30; b2.vy = 0; b2.shotBy = red[1].id; b2.shotAt = room.race.time;
+  S.balls.length = 1; const b2 = S.balls[0]; b2.carrier = null; b2.x = 100; b2.y = 0; b2.vx = 30; b2.vy = 0; b2.shotBy = red[1].id; b2.shotAt = room.race.time;
   for (let i = 0; i < 10 && room.phase === 'running'; i++) room.tick(0.07);
   ok(room.phase === 'finished' && last(cs[0], 'results')?.winner === 'r', 'Torziel 2 erreicht: Spiel endet, Rot gewinnt');
   const res = last(cs[0], 'results'); ok(res.scorers.length >= 1 && res.score.r === 2, 'Endstand und Torschützen in der Siegerehrung');
@@ -84,4 +91,14 @@ const last = (c, t, f = () => true) => [...c.q].reverse().find(m => m.t === t &&
   ok(room.dummies.some(d => d.stunUntil > 0), 'Rakete trifft ein Übungsauto');
   const box = room.boxes[0]; room.pickups(p, box.x, box.y); ok(Math.abs(room.taken.get(box.id) - room.race.time - 2) < 0.01, 'Items erscheinen nach 2 s wieder');
   room.message(host, { t: 'end' }); ok(room.phase === 'lobby', 'Beenden führt direkt zurück zur Lobby');
+}
+
+// --- Aufstellung wechselt bei jedem Anstoß, beide Teams gespiegelt
+{
+  const { soccerFormation } = await import('../public/src/shared/arena.mjs');
+  const a = soccerFormation(5, 5), b = soccerFormation(5, 5);
+  ok(a.r.every(p => p.x < 0 && p.heading === 0) && a.b.every(p => p.x > 0 && p.heading === Math.PI), 'Aufstellung: Rot links, Blau rechts');
+  ok(JSON.stringify(a) !== JSON.stringify(b), 'Aufstellung ist bei jedem Anstoß anders');
+  ok(soccerFormation(3, 7).r.length === 3 && soccerFormation(3, 7).b.length === 7, 'Aufstellung für ungleiche Teams');
+  ok([...a.r, ...a.b].every(p => Math.abs(p.y) <= 55), 'Aufstellung innerhalb des Feldes');
 }

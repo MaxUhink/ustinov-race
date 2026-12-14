@@ -48,7 +48,7 @@ function arenaMinimap(canvas, ctx, course, world) {
     ctx.fillStyle = A.kind === 'soccer' ? '#4f8f40' : '#666b72'; ctx.fillRect(-hl, -hw, A.L, A.W);
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 / sc; ctx.strokeRect(-hl, -hw, A.L, A.W);
     if (A.kind === 'soccer') {
-      ctx.beginPath(); ctx.moveTo(0, -hw); ctx.lineTo(0, hw); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -hw); ctx.lineTo(0, hw); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 9 * A.W / 68, 0, 7); ctx.stroke();
       ctx.fillStyle = '#e53935'; ctx.fillRect(-hl - A.goalD, -A.goalW / 2, A.goalD, A.goalW); ctx.fillStyle = '#1e88e5'; ctx.fillRect(hl, -A.goalW / 2, A.goalD, A.goalW);
     }
     if (!session) return;

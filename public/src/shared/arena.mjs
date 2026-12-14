@@ -4,7 +4,7 @@
 import { Grid, bbox } from './geometry.mjs';
 
 export const ARENA = {
-  soccer:   { L: 110, W: 68, goalW: 18, goalD: 6 },
+  soccer:   { L: 220, W: 136, goalW: 30, goalD: 8 },
   practice: { L: 150, W: 100 }
 };
 
@@ -54,13 +54,24 @@ export function buildArena(kind) {
     spawn(i, team) {
       if (kind === 'soccer' && team) {                    // Anstoß: jedes Team in seiner Hälfte, Blick zur Mitte
         const s = team === 'r' ? -1 : 1, col = Math.floor(i / 5), row = i % 5;
-        return { x: s * (12 + col * 9), y: (row - 2) * 11, heading: s < 0 ? 0 : Math.PI };
+        return { x: s * (24 + col * 14), y: (row - 2) * 18, heading: s < 0 ? 0 : Math.PI };
       }
       const col = i % 8, row = Math.floor(i / 8);         // Übungsplatz: Reihen am oberen Rand
       return { x: -42 + col * 12, y: hw - 10 - row * 9, heading: 0 };
     }
   };
   return { world, course };
+}
+
+// Anstoß-Aufstellung: bei jedem Anstoß anders. Beide Teams ziehen aus denselben (gespiegelten) Plätzen, damit es fair bleibt.
+// rnd: Zufallsfunktion (0..1). Gibt Posen für nr rote und nb blaue Spieler zurück (Reihenfolge = Spielerreihenfolge).
+export function soccerFormation(nr, nb, rnd = Math.random) {
+  const slots = []; for (let c = 0; c < 5; c++) for (let r = 0; r < 6; r++) slots.push([24 + c * 17, (r - 2.5) * 22]);
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const n = Math.min(slots.length, Math.max(nr, nb)), base = shuffle(slots.slice()).slice(0, n);
+  const team = (cnt, sign) => shuffle(base.slice()).slice(0, cnt).map(([x, y]) => ({ x: sign * (x + (rnd() - 0.5) * 6), y: Math.max(-55, Math.min(55, y + (rnd() - 0.5) * 8)), heading: sign < 0 ? 0 : Math.PI }));
+  const fill = (list, cnt, sign) => { while (list.length < cnt) list.push({ x: sign * (24 + rnd() * 70), y: (rnd() - 0.5) * 100, heading: sign < 0 ? 0 : Math.PI }); return list; };
+  return { r: fill(team(nr, -1), nr, -1), b: fill(team(nb, 1), nb, 1) };
 }
 
 // Item-Blasen auf dem Übungsplatz: ein Raster, alle Sorten

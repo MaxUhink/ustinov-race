@@ -26,6 +26,9 @@
     <div id="raceSet"><div class="row"><div><h2>Strecke</h2><select id="course"></select></div><div><h2>Runden</h2><input id="laps" type="number" min="1" max="20" value="3"></div></div>
     <div class="row"><div><h2>Hindernisse</h2><select id="obst"><option value="wenig">wenig</option><option value="mittel">mittel</option><option value="viel">viel</option></select></div>
       <div><h2>Items auf der Strecke</h2><select id="itm"><option value="wenig">wenig (50 %)</option><option value="mittel">mittel</option><option value="viel">viel (150 %)</option></select></div></div>
+    <label class="chk"><input type="checkbox" id="teamRace"> 🔴🔵 Team-Rennen (Rot gegen Blau): jede Person im Ziel 1 Punkt, die ersten 3 je 2 Punkte</label>
+    <div id="teamRaceSet" class="hidden"><div class="row"><div><h2>Teams</h2><select id="teamMode2"><option value="zufall">zufällig einteilen</option><option value="wahl">Kinder wählen selbst</option><option value="lehrer">Lehrkraft teilt ein</option></select></div></div>
+      <p class="muted">Tippe in der Spielerliste auf 🔴/🔵, um jemanden ins andere Team zu setzen. <button id="shuffle2" class="btn small grey">🎲 neu mischen</button></p></div>
     <label class="chk"><input type="checkbox" id="grid"> Startaufstellung nach dem letzten Rennen (wer vorne lag, startet hinten)</label></div>
     <button id="startBtn" class="btn" disabled>Rennen starten</button>
     <p id="startInfo" class="muted"></p>
@@ -94,14 +97,14 @@ net = createNet(m => {
 }, st => { if (st === 'open' && $('pw').value && sessionStorage.getItem('ur-hostpw')) login(); if (st === 'failed') $('loginErr').textContent = 'Server nicht erreichbar.'; });
 $('loginBtn').onclick = login; $('pw').onkeydown = e => { if (e.key === 'Enter') login(); };
 function draw() {
-  const m = lobby, inLobby = m.phase === 'lobby', soccer = m.settings.mode === 'soccer';
+  const m = lobby, inLobby = m.phase === 'lobby', soccer = m.settings.mode === 'soccer', teams = soccer || (m.settings.mode === 'race' && !!m.settings.teamRace);
   $('cnt').textContent = m.players.length;
-  $('plist').innerHTML = m.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${KINDS[p.kind]?.icon || ''} ${esc(p.name)}</span>${soccer ? `<button class="btn small grey" data-tm="${p.id}" title="Team wechseln">${p.team === 'r' ? '🔴' : p.team === 'b' ? '🔵' : '⚪'}</button>` : ''}<button class="btn small grey" data-r="${p.id}" title="Umbenennen">✏️</button><button class="btn small red" data-k="${p.id}" title="Entfernen">✕</button></li>`).join('');
+  $('plist').innerHTML = m.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${KINDS[p.kind]?.icon || ''} ${esc(p.name)}</span>${teams ? `<button class="btn small grey" data-tm="${p.id}" title="Team wechseln">${p.team === 'r' ? '🔴' : p.team === 'b' ? '🔵' : '⚪'}</button>` : ''}<button class="btn small grey" data-r="${p.id}" title="Umbenennen">✏️</button><button class="btn small red" data-k="${p.id}" title="Entfernen">✕</button></li>`).join('');
   $('plist').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const p = m.players.find(x => x.id === +b.dataset.k); if (confirm(`${p?.name || 'Spieler'} entfernen?`)) net.send({ t: 'kick', id: +b.dataset.k }); });
   $('plist').querySelectorAll('[data-tm]').forEach(b => b.onclick = () => { const p = m.players.find(x => x.id === +b.dataset.tm); net.send({ t: 'setteam', id: p.id, team: p.team === 'r' ? 'b' : 'r' }); });
   if (inLobby) {
     const st = m.settings; $('mode').value = st.mode; $('soccerSet').classList.toggle('hidden', st.mode !== 'soccer'); $('raceSet').classList.toggle('hidden', st.mode !== 'race');
-    $('teamMode').value = st.teamMode; $('endType').value = st.endType; if (document.activeElement !== $('endValue')) $('endValue').value = st.endValue;
+    $('teamMode').value = st.teamMode; $('teamMode2').value = st.teamMode; $('teamRaceSet').classList.toggle('hidden', !(st.mode === 'race' && st.teamRace)); if (document.activeElement !== $('teamRace')) $('teamRace').checked = !!st.teamRace; $('endType').value = st.endType; if (document.activeElement !== $('endValue')) $('endValue').value = st.endValue;
     $('endLbl').textContent = st.endType === 'zeit' ? 'Minuten' : 'Tore'; $('startBtn').textContent = st.mode === 'soccer' ? 'Anpfiff!' : st.mode === 'practice' ? 'Übungsplatz öffnen' : 'Rennen starten';
   }
   document.querySelectorAll('.fxb[data-fx="rockets"]').forEach(b => b.classList.toggle('hidden', m.settings.mode !== 'race'));
@@ -123,9 +126,9 @@ function draw() {
   $('startInfo').textContent = m.players.length ? `${m.players.length} Fahrer bereit.` : 'Noch niemand in der Lobby.';
 }
 const sendSetup = () => net.send({ t: 'setup', course: $('course').value, laps: +$('laps').value, grid: $('grid').checked, obstacles: $('obst').value, items: $('itm').value,
-  mode: $('mode').value, teamMode: $('teamMode').value, endType: $('endType').value, endValue: +$('endValue').value });
-for (const id of ['mode', 'teamMode', 'endType', 'endValue']) $(id).onchange = sendSetup;
-$('shuffle').onclick = () => net.send({ t: 'shuffle' });
+  mode: $('mode').value, teamRace: $('teamRace').checked, teamMode: $('mode').value === 'soccer' ? $('teamMode').value : $('teamMode2').value, endType: $('endType').value, endValue: +$('endValue').value });
+for (const id of ['mode', 'teamMode', 'teamMode2', 'teamRace', 'endType', 'endValue']) $(id).onchange = sendSetup;
+$('shuffle').onclick = $('shuffle2').onclick = () => net.send({ t: 'shuffle' });
 document.querySelectorAll('.ballb').forEach(b => b.onclick = () => net.send({ t: 'ball', d: +b.dataset.b }));
 $('obst').onchange = sendSetup; $('itm').onchange = sendSetup; $('sayAll').onclick = () => net.send({ t: 'say', all: true, ok: true });
 $('course').onchange = sendSetup; $('laps').onchange = sendSetup; $('grid').onchange = sendSetup;

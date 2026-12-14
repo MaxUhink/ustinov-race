@@ -83,7 +83,7 @@ export class NetSession {
     if (m.balls) {          // Fußball: Bälle (frei: weich nachführen; getragen: vor dem Träger)
       const old = new Map(this.balls.map(b => [b.id, b]));
       this.balls = m.balls.map(a => { const o = old.get(a[0]) || { x: a[1], y: a[2] }; return Object.assign(o, { id: a[0], tx: a[1], ty: a[2], vx: a[3], vy: a[4], carrier: a[5] || null, tAt: performance.now() }); });
-      this.score = m.score; this.left = m.left; this.golden = m.golden; this.pause = m.pause; this.srk = m.srk || [];
+      this.score = m.score; this.ng = m.ng || 0; this.left = m.left; this.golden = m.golden; this.pause = m.pause; this.srk = m.srk || [];
     }
     if (m.me) {
       const me = this.me; this.rank = m.me.rank; this.item = m.me.item || null;
