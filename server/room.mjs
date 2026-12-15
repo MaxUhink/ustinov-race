@@ -389,10 +389,12 @@ export class Room {
       ...(this.arena === 'soccer' ? this.soccer.stateFor() : {}) };
     const bal = new Map();
     if (this.phase === 'running' && this.race.time > 15) { const act = order.filter(p => p.connected && !p.car.finished), { slow, fast } = balanceCounts(act.length); act.forEach((p, i) => { if (i < slow) bal.set(p.id, 0.9); else if (i >= act.length - fast) bal.set(p.id, 1.3); }); }
+    const baseStr = JSON.stringify(base).slice(0, -1) + ',"me":';           // gemeinsamer Teil nur einmal pro Takt in Text umwandeln (30 Spieler!)
     for (const p of this.players.values()) if (p.conn && p.car) {
       const c = p.car;
       const extra = this.arena === 'soccer' ? { cd: Object.fromEntries(Object.entries(p.cd || {}).map(([k, v]) => [k, Math.max(0, Math.round((v - T) * 10) / 10)])), carry: !!this.soccer.carrying(p) } : {};
-      p.conn.send({ ...base, me: { ...extra, bal: this.arena === 'soccer' ? (extra.carry ? 0.9 : 1) : (bal.get(p.id) || 1), item: p.item, rank: rankOf.get(p.id), lap: c.lap, next: c.next, fin: c.finished, best: c.best, laps: c.lapTimes.map(r2), lapStart: r2(c.lapStart) } });
+      const me = { ...extra, bal: this.arena === 'soccer' ? (extra.carry ? 0.9 : 1) : (bal.get(p.id) || 1), item: p.item, rank: rankOf.get(p.id), lap: c.lap, next: c.next, fin: c.finished, best: c.best, laps: c.lapTimes.map(r2), lapStart: r2(c.lapStart) };
+      if (p.conn.sendRaw) p.conn.sendRaw(baseStr + JSON.stringify(me) + '}'); else p.conn.send({ ...base, me });
     }
     if (this.hosts.size) {
       const board = carsOf.map(p => ({ id: p.id, name: p.name, color: this.teamsOn() && p.team ? TEAM_COLOR[p.team] : p.color, kind: p.kind, lap: p.car.lap, fin: p.car.finished, best: p.car.best, on: p.connected, team: p.team }));

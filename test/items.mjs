@@ -53,7 +53,7 @@ try {
   log('Boost').send({ t: 'use' }); const fb = await log('Boost').next(m => m.t === 'fx' && m.k === 'boost'); ok(fb.d === 3, 'Boost: 3 s');
   const sf = await log('Boost').next(m => m.t === 's' && m.cars.find(a => a[0] === log('Boost').id)[6] & 2); ok(true, 'Boost-Flagge sichtbar für alle');
   // Sonnenfinsternis
-  log('Dunkel').send({ t: 'use' }); const fe = await cl[3].next(m => m.t === 'fx' && m.k === 'eclipse'); ok(fe.d === 0.5, 'Sonnenfinsternis bei anderen: 0,5 s');
+  log('Dunkel').send({ t: 'use' }); const fe = await cl[3].next(m => m.t === 'fx' && m.k === 'eclipse'); ok(fe.d === 1.5, 'Sonnenfinsternis bei anderen: 1,5 s (3/4 dunkel)');
   ok(!log('Dunkel').q.some(m => m.t === 'fx' && m.k === 'eclipse'), 'nicht beim Auslöser');
   // Rakete auf den Vordermann (Leader fährt schneller und liegt vorn)
   log('Rakete').send({ t: 'use' });

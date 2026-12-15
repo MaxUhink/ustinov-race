@@ -23,10 +23,10 @@ const FALLBACK_COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', 
 const state = { world: null, course: null, source: '', renderer: null, drawMini: null, session: null, readInput: null, podium: null, running: false, last: 0, courseCache: new Map(), myId: null };
 
 async function boot() {
-  const status = t => { $('center').style.fontSize = '28px'; $('center').textContent = t; };
+  const status = t => { $('center').style.fontSize = '28px'; $('center').textContent = t; $('center')._t = t; };
   status('Lade Karte …');
   const { map, source, note } = await loadMap(status);
-  $('center').style.fontSize = ''; $('center').textContent = '';
+  $('center').style.fontSize = ''; setText($('center'), '');
   state.map = map; const world = state.world = buildWorld(map); state.source = source;
   $('err').onclick = () => $('err').classList.add('hidden');
   if (note) { fail(note); setTimeout(() => $('err').classList.add('hidden'), 8000); }
@@ -60,9 +60,9 @@ function setupSoccerUi() {
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) sb.addEventListener(ev, () => shootUp());
 }
 function updateSoccerUi(s) {
-  for (const b of document.querySelectorAll('#abBar .ab')) { const c = s.cd?.[b.dataset.ab] || 0; b.classList.toggle('cool', c > 0); b.querySelector('i').textContent = c > 0 ? Math.ceil(c) : ''; }
+  for (const b of document.querySelectorAll('#abBar .ab')) { const c = s.cd?.[b.dataset.ab] || 0; b.classList.toggle('cool', c > 0); setText(b.querySelector('i'), c > 0 ? String(Math.ceil(c)) : ''); }
   const p = shootAt ? Math.min(1, (performance.now() - shootAt) / 1200) : 0;
-  $('shootBtn').style.setProperty('--p', p); $('shootBtn').classList.toggle('has', !!s.carry);
+  { const sb = $('shootBtn'), pv = p.toFixed(2); if (sb._p !== pv) { sb._p = pv; sb.style.setProperty('--p', pv); } } $('shootBtn').classList.toggle('has', !!s.carry);
 }
 let bigT = null;
 function bigMsg(html, ms = 2600) { const e = $('bigmsg'); e.innerHTML = html; e.classList.remove('hidden'); clearTimeout(bigT); bigT = setTimeout(() => e.classList.add('hidden'), ms); }
@@ -108,7 +108,7 @@ function onFx(m) {
     else if (m.k === 'bump') { audio.hit(); toast('💥 Rempeln erlaubt – 3 Sekunden!'); }
     else if (m.k === 'mass') { m.mul > 1 ? audio.boost() : audio.dark(); toast(m.mul > 1 ? '⏩ Doppeltes Tempo – Lehrer-Effekt!' : '🐌 Halbes Tempo – Lehrer-Effekt!'); }
     else if (m.k === 'stun') { audio.hit(); toast(`💫 ${m.by} hat dich erwischt!`); }
-    else if (m.k === 'eclipse') { audio.dark(); if (m.demo) toast('🌑 So sieht es für die anderen aus!'); const d = $('dark'); d.classList.remove('hidden'); setTimeout(() => d.classList.add('hidden'), m.d * 1000); }
+    else if (m.k === 'eclipse') { audio.dark(); if (m.demo) toast('🌑 So sieht es für die anderen aus!'); const d = $('dark'); d.style.setProperty('--r', Math.round(Math.sqrt(0.25 * innerWidth * innerHeight / Math.PI)) + 'px'); d.classList.remove('hidden'); clearTimeout(d._t); d._t = setTimeout(() => d.classList.add('hidden'), m.d * 1000); }
   }
 }
 const itemBtn = $('itemBtn');
@@ -116,16 +116,24 @@ itemBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropaga
 let lastItem = null;
 function updateItemUi(s) {
   const it = s.item || null;
-  itemBtn.classList.toggle('off', !it); $('itemIcon').textContent = it ? ITEMS[it].icon : '·';
+  itemBtn.classList.toggle('off', !it); setText($('itemIcon'), it ? ITEMS[it].icon : '·');
   if (lastItem && !it && lastItem === 'rocket' && s.race.phase === 'running') audio.rocket();
   lastItem = it;
 }
-let boardKey = '';
+// DOM nur anfassen, wenn sich etwas ändert (jede Änderung kostet Layout + Neuzeichnen)
+function setHTML(el, h) { if (el._h !== h) { el._h = h; el.innerHTML = h; } }
+function setText(el, t) { if (el._t !== t) { el._t = t; el.textContent = t; } }
+let boardKey = '', boardTopAt = 0;
 function drawBoard(s) {
   const el = $('board'), order = s.order; if (!order || !order.length) { el.classList.add('hidden'); return; }
-  const top = document.body.classList.contains('touch') && !document.body.classList.contains('swap') ? Math.round($('hud').getBoundingClientRect().bottom + 8) + 'px' : '';
-  if (el.style.top !== top) { el.style.top = top; boardKey = ''; }      // am Handy direkt unter der Anzeige oben links
-  const avail = el.clientHeight || 200, n = order.length;
+  const nowT = performance.now();
+  if (nowT > boardTopAt) {                // Lage nur 2× pro Sekunde messen (Messen erzwingt Layout)
+    boardTopAt = nowT + 500;
+    const top = document.body.classList.contains('touch') && !document.body.classList.contains('swap') ? Math.round($('hud').getBoundingClientRect().bottom + 8) + 'px' : '';
+    if (el.style.top !== top) { el.style.top = top; boardKey = ''; }      // am Handy direkt unter der Anzeige oben links
+    el._avail = el.clientHeight || 200;
+  }
+  const avail = el._avail || 200, n = order.length;
   const rh = Math.max(13, Math.min(26, Math.floor(avail / n) - 2)), fit = Math.max(3, Math.floor(avail / (rh + 2)));
   let rows;   // alle sichtbar, sonst Fenster um die eigene Position (Führender bleibt oben)
   if (n <= fit) rows = order.map((o, i) => [i, o]);
@@ -159,7 +167,7 @@ function startSandbox() {
 }
 function stopSandbox(showLobby = true) {
   if (!state.sandbox) return; state.sandbox = false; state.session = null; state.readInput.reset?.();
-  document.body.classList.remove('ingame', 'arena', 'sandbox'); $('sbBack').classList.add('hidden'); $('hud').innerHTML = ''; $('center').textContent = ''; $('help').classList.add('hidden');
+  document.body.classList.remove('ingame', 'arena', 'sandbox'); $('sbBack').classList.add('hidden'); setHTML($('hud'), ''); setText($('center'), ''); $('help').classList.add('hidden');
   if (showLobby) $('lobby').classList.remove('hidden');
 }
 $('sbBack').onclick = () => stopSandbox(true);
@@ -169,10 +177,23 @@ function courseById(id, obstacles = 'mittel') {
   if (!state.courseCache.has(key)) { const world = buildWorld(state.map); const c = buildCourse(world, { ...courseConfig(id), obstacles }); c.world = world; state.courseCache.set(key, c); }
   return state.courseCache.get(key);
 }
+// Strecke schon in der Lobby vorbereiten (in Ruhephasen), damit beim Start nichts ruckelt
+let warmKey = null;
+function warm(st) {
+  if (!st || !state.map) return;
+  const key = st.mode === 'race' || !st.mode ? 'r:' + st.course + ':' + (st.obstacles || 'mittel') : 'a:' + st.mode;
+  if (key === warmKey) return; warmKey = key;
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 400));
+  idle(() => { if (warmKey !== key) return; try {
+    const c = key[0] === 'r' ? courseById(st.course, st.obstacles || 'mittel') : arenaById(st.mode);
+    idle(() => { if (warmKey !== key || state.session) return; c._renderer ||= createRenderer($('game'), c.world, c); c._mini ||= createMinimap($('mini'), c, c.world); });
+  } catch (e) { console.warn('Vorbereitung fehlgeschlagen', e); } }, { timeout: 3000 });
+}
 function setupGame(course) {
   state.course = course; state.world = course.world;
-  state.renderer = createRenderer($('game'), state.world, course);
-  state.drawMini = createMinimap($('mini'), course, state.world);
+  state.renderer = course._renderer ||= createRenderer($('game'), state.world, course);     // einmal pro Strecke vorbereitet (Bäume, Dächer, Kacheln)
+  state.drawMini = course._mini ||= createMinimap($('mini'), course, state.world);
+  state.renderer.reset?.();
   $('help').classList.remove('hidden');
 }
 function startLoop() {
@@ -210,25 +231,25 @@ function tickGame(dt) {
   const lapNow = Math.min(car.lap + 1, race.laps);
   const t = race.phase === 'running' ? race.time - car.lapStart : 0;
   const rank = s.rank ? `<div>Platz ${s.rank} / ${s.total}<small>${race.cars.size} Fahrer</small></div>` : '';
-  $('hud').innerHTML = rank +
+  setHTML($('hud'), rank +
     `<div>Runde ${car.finished ? race.laps : lapNow} / ${race.laps}<small>Checkpoint ${car.next === 0 ? course.gates.length : car.next} / ${course.gates.length}</small></div>` +
     `<div>Zeit ${fmt(car.finished ? car.finished.time : t)}<small>Beste Runde ${fmt(car.best)}</small></div>` +
     `<div>${Math.round(Math.abs(car.speed) * 3.6)} km/h<small>${car.onRoad ? 'Straße' : '⚠ Abseits der Straße'}</small></div>` +
     (s.limit != null && !car.finished ? `<div class="bal down">⏱️ Rennende in ${s.limit} s</div>` : '') +
-    (car.bal > 1 ? '<div class="bal up">🐇 Aufholjagd +30 %</div>' : car.bal < 1 ? '<div class="bal down">🐢 Führungs-Bremse −10 %</div>' : '');
-  $('center').textContent = race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'LOS!' : (car.finished ? (solo ? `🏁 Im Ziel – ${fmt(car.finished.time)}! Für eine neue Fahrt die Seite neu laden.` : `🏁 Im Ziel – Platz ${car.finished.place}! Die anderen fahren noch …`) : ''));
+    (car.bal > 1 ? '<div class="bal up">🐇 Aufholjagd +30 %</div>' : car.bal < 1 ? '<div class="bal down">🐢 Führungs-Bremse −10 %</div>' : ''));
+  setText($('center'), race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'LOS!' : (car.finished ? (solo ? `🏁 Im Ziel – ${fmt(car.finished.time)}! Für eine neue Fahrt die Seite neu laden.` : `🏁 Im Ziel – Platz ${car.finished.place}! Die anderen fahren noch …`) : '')));
 }
 
 function arenaHud(s, car) {
   const race = s.race, speed = `<div>${Math.round(Math.abs(car.speed) * 3.6)} km/h</div>`;
   if (s.mode === 'soccer') {
     const sc = s.score || { r: 0, b: 0 }, tl = s.golden ? 'Golden Goal!' : s.left != null ? `noch ${Math.floor(s.left / 60)}:${String(s.left % 60).padStart(2, '0')}` : '';
-    $('hud').innerHTML = `<div class="score"><b class="r">${sc.r}</b> : <b class="b">${sc.b}</b></div><div class="tl">${tl}${s.balls?.length > 1 ? ` · ${s.balls.length} Bälle` : ''}</div>` +
-      (s.ng > 0 ? `<div class="bal down">🔒 Tore zählen erst in ${s.ng} s</div>` : '') + (s.carry ? '<div class="bal down">⚽ Du hast den Ball (−10 %)</div>' : '');
-    $('center').textContent = race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'ANSTOSS!' : '');
+    setHTML($('hud'), `<div class="score"><b class="r">${sc.r}</b> : <b class="b">${sc.b}</b></div><div class="tl">${tl}${s.balls?.length > 1 ? ` · ${s.balls.length} Bälle` : ''}</div>` +
+      (s.ng > 0 ? `<div class="bal down">🔒 Tore zählen erst in ${s.ng} s</div>` : '') + (s.carry ? '<div class="bal down">⚽ Du hast den Ball (−10 %)</div>' : ''));
+    setText($('center'), race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'ANSTOSS!' : ''));
   } else {
-    $('hud').innerHTML = `<div>🏟️ Übungsplatz<small>${s.mode === 'sandbox' ? 'Nur du siehst das – üben, bis es losgeht' : 'Freies Fahren, Items ausprobieren'}</small></div>` + speed;
-    $('center').textContent = race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : '';
+    setHTML($('hud'), `<div>🏟️ Übungsplatz<small>${s.mode === 'sandbox' ? 'Nur du siehst das – üben, bis es losgeht' : 'Freies Fahren, Items ausprobieren'}</small></div>` + speed);
+    setText($('center'), race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : '');
   }
 }
 // ---------------- Einzelspieler (?solo) ----------------
@@ -319,7 +340,7 @@ function startOnline() {
       case 'welcome':
         state.myId = m.id; colors = m.colors; courses = m.courses; joined = true; if (!colors.includes(myColor)) myColor = colors[0];
         drawSwatches(); $('nameIn2').value = $('nameIn').value; showLobby(); break;
-      case 'lobby': lobbyMsg = m; drawLobby(); break;
+      case 'lobby': lobbyMsg = m; drawLobby(); warm(m.settings); break;
       case 'start': onStart(m); break;
       case 's': state.session?.onState(m); break;
       case 'reset': state.session?.reset(m.x, m.y, m.h); break;
@@ -369,7 +390,7 @@ function startOnline() {
   }
   function toLobby() {
     stopSandbox(false);
-    state.podium?.stop(); state.podium = null; state.session = null; state.readInput.reset?.(); document.body.classList.remove('ingame', 'done', 'soccer', 'arena'); $('board').classList.add('hidden'); boardKey = ''; $('hud').innerHTML = ''; $('center').textContent = '';
+    state.podium?.stop(); state.podium = null; state.session = null; state.readInput.reset?.(); document.body.classList.remove('ingame', 'done', 'soccer', 'arena'); $('board').classList.add('hidden'); boardKey = ''; setHTML($('hud'), ''); setText($('center'), '');
     $('help').classList.add('hidden'); showLobby();
   }
 }

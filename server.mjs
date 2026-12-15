@@ -45,7 +45,7 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048 });
 wss.on('connection', ws => {
-  const conn = { send: o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, close: () => ws.close(), player: null };
+  const conn = { send: o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, sendRaw: s => { if (ws.readyState === 1 && ws.bufferedAmount < 256e3) ws.send(s); }, close: () => ws.close(), player: null };
   ws.isAlive = true; ws.on('pong', () => (ws.isAlive = true));
   room.connect(conn);
   let win = Date.now(), cnt = 0;           // höchstens 60 Nachrichten pro Sekunde je Verbindung (normal: ~20)

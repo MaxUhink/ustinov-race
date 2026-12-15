@@ -24,14 +24,21 @@ export function createRenderer(canvas, world, course) {
   const line = pts => { const p = new Path2D(); pts.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); return p; };
 
   // Straßen: je Typ ein Pfad, damit nur ~10 Strokes pro Frame nötig sind
-  const groups = new Map();
+  // … und in 120-m-Kacheln zerlegt: pro Bild werden nur die sichtbaren Kacheln gezeichnet (wichtig für langsame Handys)
+  const RC = 120, groups = new Map(), tiles = new Map();
   for (const r of [...world.roads, ...world.decorRoads]) {
-    const kind = r.kind, width = r.hw ? r.hw * 2 : 1.2;
-    const k = kind + '|' + width;
-    let g = groups.get(k); if (!g) groups.set(k, g = { kind, width, path: new Path2D(), decor: !r.hw });
-    r.pts.forEach((p, i) => i ? g.path.lineTo(p[0], p[1]) : g.path.moveTo(p[0], p[1]));
+    const kind = r.kind, width = r.hw ? r.hw * 2 : 1.2, k = kind + '|' + width;
+    if (!groups.has(k)) groups.set(k, { key: k, kind, width, decor: !r.hw });
+    let prev = null;
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const a = r.pts[i], b = r.pts[i + 1], tk = Math.floor((a[0] + b[0]) / 2 / RC) + ':' + Math.floor((a[1] + b[1]) / 2 / RC);
+      let t = tiles.get(tk); if (!t) { const [tx, ty] = tk.split(':').map(Number); tiles.set(tk, t = { x: tx * RC, y: ty * RC, paths: new Map() }); }
+      let path = t.paths.get(k); if (!path) t.paths.set(k, path = new Path2D());
+      if (prev !== tk + '|' + (i - 1)) path.moveTo(a[0], a[1]);
+      path.lineTo(b[0], b[1]); prev = tk + '|' + i;
+    }
   }
-  const roadGroups = [...groups.values()].sort((a, b) => a.width - b.width);
+  const roadGroups = [...groups.values()].sort((a, b) => a.width - b.width), roadTiles = [...tiles.values()];
   const scenery = buildScenery(world);
 
   const buildingsPath = new Path2D(), schoolPath = new Path2D(), school2Path = new Path2D();
@@ -45,7 +52,7 @@ export function createRenderer(canvas, world, course) {
   for (let s = 4; s < course.route.length; s += 9) { const q = course.route.pointAt(s); chevrons.push({ x: q.x, y: q.y, a: Math.atan2(q.ty, q.tx) }); }
 
   function resize() {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const dpr = Math.min(devicePixelRatio || 1, Q.dpr);
     const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     return dpr;
@@ -63,6 +70,25 @@ export function createRenderer(canvas, world, course) {
       ctx.lineWidth = fs * .22; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(label, 0, 0);
       ctx.fillStyle = mine ? '#ffd54f' : '#fff'; ctx.fillText(label, 0, 0); ctx.restore();
     }
+  }
+
+  // Eigenes Fahrzeug: leuchtender, pulsierender Ring darunter und ein „DU“-Pfeil darüber – immer gut zu finden
+  function drawMine(c) {
+    const t = performance.now() / 1000, r = 3.9 + 0.3 * Math.sin(t * 5);
+    ctx.save(); ctx.translate(c.x, c.y);
+    ctx.fillStyle = 'rgba(255,235,59,.28)'; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 1.0; ctx.strokeStyle = 'rgba(0,0,0,.9)'; ctx.stroke();
+    ctx.lineWidth = .6; ctx.strokeStyle = '#ffeb3b'; ctx.stroke();
+    ctx.restore();
+  }
+  function drawMineTag(c) {
+    const t = performance.now() / 1000, bob = Math.sin(t * 4) * .3;
+    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(-(cam.a || 0)); ctx.translate(0, -7.2 + bob); ctx.scale(1.45, 1.45);
+    ctx.fillStyle = '#ffeb3b'; ctx.strokeStyle = '#000'; ctx.lineWidth = .3; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.roundRect(-2.1, -2.6, 4.2, 2.1, .6); ctx.moveTo(-.8, -.5); ctx.lineTo(0, .7); ctx.lineTo(.8, -.5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffeb3b'; ctx.fillRect(-.75, -.7, 1.5, .4);
+    ctx.fillStyle = '#000'; ctx.font = 'bold 1.6px system-ui, Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('DU', 0, -1.5);
+    ctx.textBaseline = 'alphabetic'; ctx.restore();
   }
 
   // Ustinov-Stadion / Übungsplatz
@@ -112,7 +138,19 @@ export function createRenderer(canvas, world, course) {
   }
 
   const last = {};
+  // Automatische Qualität: läuft das Bild zu langsam (< ~40 Bilder/s), wird schrittweise vereinfacht (nie wieder hoch während derselben Strecke)
+  const Q = { lvl: 0, dpr: 1.5, ema: 16, bad: 0, t: 0 };
+  const LV = [{ dpr: 1.5 }, { dpr: 1.15 }, { dpr: 0.9 }];
+  try { const s = +localStorage.getItem('ur-q'); if (s > 0) { Q.lvl = Math.min(2, s); Q.dpr = LV[Q.lvl].dpr; } } catch {}
+  function adapt(view) {
+    const now = performance.now(), dt = now - (Q.t || now); Q.t = now;
+    if (view || dt <= 0 || dt > 250) return;
+    Q.ema += (dt - Q.ema) * 0.08;
+    Q.bad = Q.ema > 25 ? Q.bad + dt : Math.max(0, Q.bad - dt * 0.5);
+    if (Q.bad > 1500 && Q.lvl < 2) { Q.lvl++; Q.dpr = LV[Q.lvl].dpr; Q.bad = 0; Q.ema = 16; try { localStorage.setItem('ur-q', Q.lvl); } catch {} }
+  }
   function render(session, hudInfo, view) {
+    adapt(view);
     const dpr = resize(), car = session.me;
     // Kamera: folgt dem Auto, Zoom nimmt mit Tempo ab
     if (view) { cam.x = view.x; cam.y = view.y; cam.ppm = view.ppm; cam.init = true; }       // Tafel-Ansicht: feste Kamera über der ganzen Strecke
@@ -131,14 +169,14 @@ export function createRenderer(canvas, world, course) {
     const py = rot ? H * 0.64 : H / 2;
     last.k = k; last.W = W; last.py = py; last.dpr = dpr;
     let vx0, vx1, vy0, vy1;
-    if (rot) { const R = Math.hypot(W, H) / k; vx0 = cam.x - R; vx1 = cam.x + R; vy0 = cam.y - R; vy1 = cam.y + R; }
+    if (rot) { const R = Math.hypot(W / 2, Math.max(py, H - py)) / k + 4; vx0 = cam.x - R; vx1 = cam.x + R; vy0 = cam.y - R; vy1 = cam.y + R; }
     else { vx0 = cam.x - W / 2 / k; vx1 = cam.x + W / 2 / k; vy0 = cam.y - H / 2 / k; vy1 = cam.y + H / 2 / k; }
 
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = COL.grass; ctx.fillRect(0, 0, W, H);
     ctx.setTransform(k, 0, 0, k, W / 2, py); if (cam.a) ctx.rotate(cam.a); ctx.translate(-cam.x, -cam.y);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     const vb = [vx0, vx1, vy0, vy1];
-    scenery.drawGround(ctx, vb);
+    if (Q.lvl < 1) scenery.drawGround(ctx, vb);
 
     if (world.arena) drawArena();
     // Flächen
@@ -149,13 +187,13 @@ export function createRenderer(canvas, world, course) {
     for (const p of pitchPaths) { ctx.fill(p); ctx.stroke(p); }
 
     // Straßen: erst Einfassung, dann Belag
-    for (const g of roadGroups) { if (g.decor) continue; ctx.strokeStyle = '#cfcac0'; ctx.lineWidth = g.width + 3.4; ctx.stroke(g.path); }   // Gehweg
-    for (const g of roadGroups) { if (g.decor) continue; ctx.strokeStyle = COL.casing; ctx.lineWidth = g.width + 0.7; ctx.stroke(g.path); }  // Bordstein
-    for (const g of roadGroups) {
-      ctx.strokeStyle = g.decor ? '#c2b6a2' : (ROAD_STYLE[g.kind] || ROAD_STYLE.default); ctx.lineWidth = g.width; ctx.stroke(g.path);
-    }
-    if (!view) { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = .22; ctx.lineCap = 'butt'; ctx.setLineDash([3, 4]);       // Mittellinie
-      for (const g of roadGroups) if (!g.decor && g.width >= 6) ctx.stroke(g.path);
+    const vt = roadTiles.filter(t => t.x + RC > vx0 - 15 && t.x < vx1 + 15 && t.y + RC > vy0 - 15 && t.y < vy1 + 15);
+    const strokeAll = (g, style, w) => { ctx.strokeStyle = style; ctx.lineWidth = w; for (const t of vt) { const p = t.paths.get(g.key); if (p) ctx.stroke(p); } };
+    for (const g of roadGroups) if (!g.decor) strokeAll(g, '#cfcac0', g.width + 3.4);           // Gehweg
+    for (const g of roadGroups) if (!g.decor) strokeAll(g, COL.casing, g.width + 0.7);          // Bordstein
+    for (const g of roadGroups) strokeAll(g, g.decor ? '#c2b6a2' : (ROAD_STYLE[g.kind] || ROAD_STYLE.default), g.width);
+    if (!view && Q.lvl < 2) { ctx.lineCap = 'butt'; ctx.setLineDash([3, 4]);                       // Mittellinie
+      for (const g of roadGroups) if (!g.decor && g.width >= 6) strokeAll(g, 'rgba(255,255,255,.35)', .22);
       ctx.setLineDash([]); ctx.lineCap = 'round'; }
     // Haupt-Rundkurs: durchgezogene Linie (Nebenstraßen/Sackgassen haben keine) + kleine Richtungs-Winkel
     const lw = view ? Math.max(1.2, 3 / cam.ppm) : 1.1;
@@ -189,16 +227,18 @@ export function createRenderer(canvas, world, course) {
 
     // Reifenspuren
     ctx.lineWidth = .3; ctx.lineCap = 'butt';
-    for (let i = skids.length - 1; i >= 0; i--) { const s = skids[i]; s[4] -= 0.0025; if (s[4] <= 0) { skids.splice(i, 1); continue; } ctx.strokeStyle = `rgba(20,20,20,${s[4]})`; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3]); ctx.stroke(); }
+    { const B = [new Path2D(), new Path2D(), new Path2D()];                 // gebündelt nach Helligkeit: 3 Striche statt Hunderten
+      for (let i = skids.length - 1; i >= 0; i--) { const s = skids[i]; s[4] -= 0.0025; if (s[4] <= 0) { skids.splice(i, 1); continue; } const b = B[Math.min(2, Math.floor(s[4] * 6))]; b.moveTo(s[0], s[1]); b.lineTo(s[2], s[3]); }
+      B.forEach((b, i) => { ctx.strokeStyle = `rgba(20,20,20,${(i + 0.5) / 6})`; ctx.stroke(b); }); }
     ctx.lineCap = 'round';
     if (car.slip > 3.2 && car.onRoad) {
       const fx = Math.cos(car.heading), fy = Math.sin(car.heading);
       for (const side of [-.8, .8]) { const x = car.x - fx * 1.4 - fy * side, y = car.y - fy * 1.4 + fx * side; const prev = car._skid && car._skid[side > 0 ? 1 : 0]; if (prev) skids.push([prev[0], prev[1], x, y, .5]); (car._skid ||= [])[side > 0 ? 1 : 0] = [x, y]; }
-      if (skids.length > 600) skids.splice(0, 100);
+      if (skids.length > 240) skids.splice(0, 60);
     } else car._skid = null;
 
     // Gebäude (mit Schatten)
-    ctx.save(); ctx.translate(.9, .9); ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fill(buildingsPath); ctx.fill(schoolPath); ctx.fill(school2Path); ctx.restore();
+    ctx.save(); ctx.translate(.9, .9); ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fill(schoolPath); ctx.fill(school2Path); ctx.restore();
     scenery.drawRoofs(ctx, vb);
     ctx.fillStyle = '#f5cfa6'; ctx.strokeStyle = '#b07a45'; ctx.lineWidth = .35; ctx.fill(school2Path); ctx.stroke(school2Path);
     ctx.fillStyle = COL.schoolB; ctx.strokeStyle = COL.schoolBEdge; ctx.lineWidth = .45; ctx.fill(schoolPath); ctx.stroke(schoolPath);
@@ -216,7 +256,7 @@ export function createRenderer(canvas, world, course) {
       }
     }
 
-    scenery.drawTrees(ctx, vb);
+    if (Q.lvl < 2) scenery.drawTrees(ctx, vb);
 
     // Hindernisse am Straßenende: Reihe aus PUG-Farbkreisen (Kollisionsfläche = Platte, 4 m tief)
     for (const b of course.barriers) {
@@ -295,8 +335,10 @@ export function createRenderer(canvas, world, course) {
       const sc = Math.max(1, 22 / (CAR.length * cam.ppm));       // Fahrzeuge vergrößert, damit man sie auf der Tafel erkennt
       for (const c of session.race.cars.values()) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false, sc, view.labelPx || 15);
     } else {
-      for (const c of session.race.cars.values()) if (c !== session.me) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false);
+      for (const c of session.race.cars.values()) if (c !== session.me && c.x > vx0 - 6 && c.x < vx1 + 6 && c.y > vy0 - 6 && c.y < vy1 + 6) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false);
+      drawMine(session.me);
       drawCar(session.me, session.me.color || '#e53935', session.me.name ?? '', true);
+      drawMineTag(session.me);
     }
 
     if (session.balls) for (const b of session.balls) { const q = session.ballPos(b); drawBall(q.x, q.y); }
@@ -322,7 +364,8 @@ export function createRenderer(canvas, world, course) {
     const dx = x - cam.x, dy = y - cam.y, c = Math.cos(cam.a || 0), s = Math.sin(cam.a || 0);
     return { x: (last.W / 2 + (dx * c - dy * s) * last.k) / last.dpr, y: (last.py + (dx * s + dy * c) * last.k) / last.dpr };
   }
-  return { render, toggleDebug: () => (debug = !debug), cam, screenToWorld, worldToScreen, angle: () => cam.a || 0 };
+  const reset = () => { cam.init = false; cam.rot = undefined; skids.length = 0; };
+  return { render, reset, toggleDebug: () => (debug = !debug), cam, screenToWorld, worldToScreen, angle: () => cam.a || 0 };
 }
 
 function centroid(pts) { let x = 0, y = 0; for (const p of pts) { x += p[0]; y += p[1]; } return [x / pts.length, y / pts.length]; }

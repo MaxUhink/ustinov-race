@@ -58,7 +58,7 @@ export class NetSession {
       c.spin = (c.flags & 1) ? (c.spin || 0) + 14 * frameDt : 0;
     }
     this.sendAcc += frameDt;
-    if (this.sendAcc >= 0.05) {
+    if (this.sendAcc >= 1 / 15) {
       this.sendAcc = 0; const m = this.me;
       if (running) this.send({ t: 'p', x: +m.x.toFixed(2), y: +m.y.toFixed(2), h: +m.heading.toFixed(3), vx: +m.vx.toFixed(2), vy: +m.vy.toFixed(2), tp: this.tp ? 1 : undefined });
       this.tp = false;

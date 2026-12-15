@@ -24,7 +24,7 @@ const addPoly = (path, pts) => { pts.forEach((q, i) => i ? path.lineTo(q[0], q[1
 
 export function buildScenery(world) {
   const chunks = new Map();
-  const chunk = (x, y) => { const k = Math.floor(x / CH) + ':' + Math.floor(y / CH); let c = chunks.get(k); if (!c) chunks.set(k, c = { x: Math.floor(x / CH) * CH, y: Math.floor(y / CH) * CH, fills: new Map(), ridges: new Path2D(), dark: new Path2D(), gravel: new Path2D(), treeShadow: new Path2D(), crowns: TREE.map(() => new Path2D()), lights: new Path2D(), bush: new Path2D(), empty: true }); return c; };
+  const chunk = (x, y) => { const k = Math.floor(x / CH) + ':' + Math.floor(y / CH); let c = chunks.get(k); if (!c) chunks.set(k, c = { x: Math.floor(x / CH) * CH, y: Math.floor(y / CH) * CH, fills: new Map(), ridges: new Path2D(), shadow: new Path2D(), dark: new Path2D(), gravel: new Path2D(), treeShadow: new Path2D(), crowns: TREE.map(() => new Path2D()), lights: new Path2D(), bush: new Path2D(), empty: true }); return c; };
   const fill = (c, col) => { let p = c.fills.get(col); if (!p) c.fills.set(col, p = new Path2D()); return p; };
 
   // Straßen-Raster (für Dachrichtung und Baumabstand)
@@ -39,6 +39,7 @@ export function buildScenery(world) {
     const pts = b.pts, n = pts.length;
     let cx = 0, cy = 0; for (const p of pts) { cx += p[0]; cy += p[1]; } cx /= n; cy /= n;
     const c = chunk(cx, cy); c.empty = false;
+    c.shadow.moveTo(pts[0][0] + .9, pts[0][1] + .9); for (let i = 1; i < n; i++) c.shadow.lineTo(pts[i][0] + .9, pts[i][1] + .9); c.shadow.closePath();
     const typ = b.tags?.building || 'yes', h = hash(Math.round(cx * 3), Math.round(cy * 3));
     let area = 0; for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; } area = Math.abs(area) / 2;
     const big = area > 320 && typ !== 'church';                     // große Gebäude: Flachdach
@@ -117,6 +118,7 @@ export function buildScenery(world) {
     drawGround(ctx, v) { ctx.fillStyle = grass(ctx); ctx.fillRect(v[0], v[2], v[1] - v[0], v[3] - v[2]); },
     drawRoofs(ctx, v) {
       const vis = visible(v);
+      ctx.fillStyle = 'rgba(0,0,0,.22)'; for (const c of vis) ctx.fill(c.shadow);
       ctx.strokeStyle = 'rgba(40,30,25,.55)'; ctx.lineWidth = 0.25;
       for (const c of vis) for (const [col, p] of c.fills) { ctx.fillStyle = col; ctx.fill(p); ctx.stroke(p); }
       ctx.fillStyle = 'rgba(0,0,0,.24)'; for (const c of vis) ctx.fill(c.dark);
