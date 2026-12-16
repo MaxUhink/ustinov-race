@@ -1,7 +1,8 @@
 // Rundkurs, Checkpoints, Richtungspfeile und Sackgassen-Absperrungen aus dem Straßennetz.
 // Reine Logik (kein DOM) -> läuft im Browser und auf dem Server.
 import { buildPlaces } from './places.mjs';
-import { COURSE } from './config.mjs';
+import { COURSE, CAR } from './config.mjs';
+import { polyDistance } from './geometry.mjs';
 
 export function normName(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -232,6 +233,9 @@ export function buildCourse(world, cfg = COURSE) {
 
   // Kurven (für Schilder und Pfeile): Richtungsänderung über 20 m von mehr als ca. 23°
   const curves = findCurves(route);
+  // Schleichwege: wenige Fußwege, die ein Stück abkürzen (befahrbar, unauffällig wie ein Fußweg gezeichnet)
+  const shortcuts = findShortcuts(world, route, gates, places, barriers);
+  info.shortcuts = shortcuts.map(c => Math.round(c.saving));
   // PUG-Ringe auf der Strecke: Hindernisse auf einer Fahrbahnhälfte (abwechselnd links/rechts), nicht in Kurven, nicht am Zebrastreifen
   const pugs = [], L = route.length, stepP = 110 / ({ wenig: 0.5, mittel: 1, viel: 1.5 }[lvl] || 1);
   let side = 1;
@@ -241,13 +245,14 @@ export function buildCourse(world, cfg = COURSE) {
     if (bad(s1)) continue;
     const p = route.pointAt(s1);
     if (places.spots.some(k => Math.hypot(k.x - p.x, k.y - p.y) < 25) || barriers.some(b => Math.hypot(b.x - p.x, b.y - p.y) < 12)) continue;
+    if (shortcuts.some(c => Math.abs(c.s0 - s1) < 20 || Math.abs(c.s1 - s1) < 20)) continue;   // Ein-/Ausfahrt der Schleichwege frei lassen
     const r = 1.2, lat = side * Math.max(1.7, p.hw * 0.45), x = p.x - p.ty * lat, y = p.y + p.tx * lat; side = -side;
     const pts = []; for (let k = 0; k < 8; k++) pts.push([x + Math.cos(k * Math.PI / 4) * r, y + Math.sin(k * Math.PI / 4) * r]);
     pugs.push({ i: pugs.length, x, y, r, tx: p.tx, ty: p.ty, s: s1 }); world.addObstacle({ pts, kind: 'pug', pi: pugs.length - 1 });
   }
   info.pugs = pugs.length; info.curves = curves.length;
 
-  return { route, gates, arrows, barriers, spawn, graph: g, warnings, info, laps: cfg.laps, countdown: cfg.countdown, startNode, places, curves, pugs };
+  return { route, gates, arrows, barriers, spawn, graph: g, warnings, info, laps: cfg.laps, countdown: cfg.countdown, startNode, places, curves, pugs, shortcuts };
 }
 
 // Kurven entlang der Route: Scheitel (s, Richtung d>0 = rechts), Schild 45 m vorher, Richtungstafel am Scheitel außen
@@ -264,4 +269,75 @@ export function findCurves(route) {
   if (best) out.push(best);
   return out.filter((c, i) => !out.some((o, j) => j !== i && Math.abs(o.s - c.s) < 18 && Math.abs(o.d) > Math.abs(c.d)))
     .map(c => ({ s: c.s, d: c.d, right: c.d > 0, apex: route.pointAt(c.s), adv: route.pointAt(((c.s - 45) % L + L) % L) }));
+}
+
+// Schleichwege: Fuß-/Radweg-Stück, das zwei Stellen der Strecke verbindet und dabei mindestens 30 m spart.
+// Nicht über Start/Ziel, höchstens 1 Checkpoint übersprungen (das Rundenzählen verzeiht bis zu 2), frei von Hindernissen.
+// Höchstens 2 pro Strecke (1 bei kurzen), Ersparnis gedeckelt, damit sie nur ein kleiner Vorteil sind.
+const SC_KINDS = new Set(['footway', 'path', 'cycleway', 'pedestrian', 'track']);
+const _sn = {};
+export function findShortcuts(world, route, gates, places, barriers) {
+  if (!world.decorRoads?.length || !world.addShortcut) return [];
+  const L = route.length, segs = route.segs, HW = 1.8;
+  const proj = (x, y) => { let best = null; for (const sg of segs) { let t = (x - sg.ax) * sg.tx + (y - sg.ay) * sg.ty; t = Math.max(0, Math.min(sg.len, t)); const d = Math.hypot(x - sg.ax - sg.tx * t, y - sg.ay - sg.ty * t); if (!best || d < best.d) best = { d, s: sg.s0 + t, hw: sg.hw }; } return best; };
+  const freeAt = (x, y) => { let ok = true; world.queryObstacles(x - 4, y - 4, x + 4, y + 4, o => { if (ok && polyDistance(x, y, o.pts, _sn) < CAR.circleR + 0.35) ok = false; }); return ok; };
+  const clear = pts => { for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.2)); for (let k = 0; k <= n; k++) if (!freeAt(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) return false; } return true; };
+  // Fußweg-Netz als Graph (OSM-Wege teilen sich Knoten an den Enden/Kreuzungen)
+  const key = q => Math.round(q[0] * 2) + ',' + Math.round(q[1] * 2), V = new Map();
+  const vert = q => { const k = key(q); let v = V.get(k); if (!v) V.set(k, v = { k, q, adj: [], pr: proj(q[0], q[1]) }); return v; };
+  for (const w of world.decorRoads) {
+    if (!SC_KINDS.has(w.kind)) continue;
+    for (let i = 0; i < w.pts.length - 1; i++) {
+      const a = vert(w.pts[i]), b = vert(w.pts[i + 1]), d = Math.hypot(b.q[0] - a.q[0], b.q[1] - a.q[1]);
+      if (d > 0.01) { a.adj.push([b, d]); b.adj.push([a, d]); }
+    }
+  }
+  const entries = [...V.values()].filter(v => v.pr.d < v.pr.hw + 7 && v.pr.s > 50 && v.pr.s < L - 50);
+  const cands = [];
+  for (const u of entries) {             // kürzeste Fußwege ab dieser Einfahrt (bis 260 m)
+    const dist = new Map([[u, 0]]), prev = new Map(), todo = [u];
+    while (todo.length) {
+      let bi = 0; for (let k = 1; k < todo.length; k++) if (dist.get(todo[k]) < dist.get(todo[bi])) bi = k;
+      const x = todo.splice(bi, 1)[0], dx = dist.get(x);
+      for (const [y, d] of x.adj) { const nd = dx + d; if (nd > 260 || nd >= (dist.get(y) ?? Infinity)) continue; dist.set(y, nd); prev.set(y, x); todo.push(y); }
+    }
+    for (const v of entries) {
+      if (v === u || !dist.has(v)) continue;
+      const ds = v.pr.s - u.pr.s; if (ds <= 0 || ds > 320) continue;
+      const lp = dist.get(v) + u.pr.d + v.pr.d, saving = ds - lp;
+      if (saving < 25 || saving > 100) continue;
+      if (gates.filter(g => g.s > u.pr.s && g.s < v.pr.s).length > 2) continue;
+      const path = []; for (let x = v; x; x = prev.get(x)) { path.unshift(x.q); if (x === u) break; }
+      let away = 0; for (let k = 0; k < path.length - 1; k++) { const m = proj((path[k][0] + path[k + 1][0]) / 2, (path[k][1] + path[k + 1][1]) / 2); away = Math.max(away, m.d - m.hw); }
+      for (const q of path) { const m = proj(q[0], q[1]); away = Math.max(away, m.d - m.hw); }
+      if (away < 6) continue;            // nur Gehweg neben der Straße: kein Schleichweg
+      cands.push({ path, s0: u.pr.s, s1: v.pr.s, saving });
+    }
+  }
+  // dazu Trampelpfade: gerade Abkürzung über freie Fläche (Wiese, Hof), wo die Strecke einen Bogen macht
+  for (let a = 60; a < L - 120; a += 6) {
+    const pa = route.pointAt(a);
+    for (let b = a + 60; b < Math.min(a + 260, L - 50); b += 6) {
+      const pb = route.pointAt(b), ch = Math.hypot(pb.x - pa.x, pb.y - pa.y), saving = b - a - ch;
+      if (saving < 30 || saving > 70 || ch < 25) continue;
+      const m = proj((pa.x + pb.x) / 2, (pa.y + pb.y) / 2); if (m.d - m.hw < 8) continue;
+      if (gates.filter(g => g.s > a && g.s < b).length > 2) continue;
+      cands.push({ path: [[pa.x + (pb.x - pa.x) * 0.15, pa.y + (pb.y - pa.y) * 0.15], [(pa.x + pb.x) / 2, (pa.y + pb.y) / 2], [pa.x + (pb.x - pa.x) * 0.85, pa.y + (pb.y - pa.y) * 0.85]], s0: a, s1: b, saving, chord: true });
+    }
+  }
+  cands.sort((p, q) => (q.chord ? 0 : 20) + q.saving - (p.chord ? 0 : 20) - p.saving);   // echte Fußwege bevorzugen
+  const out = [], max = L < 1100 ? 1 : 2;
+  for (const c of cands) {
+    if (out.length >= max) break;
+    if (out.some(o => c.s0 < o.s1 + 80 && c.s1 > o.s0 - 80)) continue;
+    const mid = c.path;
+    const pa = route.pointAt(c.s0), pb = route.pointAt(c.s1);
+    const pts = [[pa.x, pa.y], ...mid, [pb.x, pb.y]].map(q => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100]);
+    if (!clear(pts)) continue;                                     // ganzer Weg frei von Gebäuden und Absperrungen
+    const near = q => places.spots.some(k => Math.hypot(k.x - q[0], k.y - q[1]) < 15) || barriers.some(b => Math.hypot(b.x - q[0], b.y - q[1]) < 8);
+    if (pts.some(near)) continue;
+    world.addShortcut(pts, HW);
+    out.push({ pts, s0: c.s0, s1: c.s1, saving: c.saving, hw: HW, chord: !!c.chord });
+  }
+  return out;
 }

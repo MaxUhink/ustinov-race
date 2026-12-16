@@ -1,6 +1,9 @@
 // Spiel-Sitzungen: LocalSession (Einzelspieler, ?solo) und NetSession (Mehrspieler) mit derselben Schnittstelle für main.mjs.
 import { Race } from '../shared/sim.mjs';
 
+// Boost: spürbarer Schub nach vorn beim Zünden (auch wenn man schon Höchsttempo fährt)
+const kick = me => { const f = 6; me.vx += Math.cos(me.heading) * f; me.vy += Math.sin(me.heading) * f; };
+
 export class LocalSession {
   constructor(world, course, localId = 'local') {
     this.localId = localId; this.race = new Race(world, course); this.race.addCar(localId);
@@ -97,12 +100,13 @@ export class NetSession {
   useItem() {
     if (!this.item || performance.now() < this.useLock || this.race.phase !== 'running') return;
     this.useLock = performance.now() + 350; this.send({ t: 'use' });
+    if (this.item === 'boost') { this.me.boostT = ITEM.boostTime; kick(this.me); this.boostAt = performance.now(); }   // sofort zünden, nicht erst auf den Server warten
   }
   onEvent(m) {        // einmalige Meldungen vom Server: {t:'fx'|'ev', k, ...}
     const me = this.me;
     if (m.t === 'ev' && m.k === 'pick') this.item = m.item;
     if (m.t === 'fx') {
-      if (m.k === 'boost') me.boostT = m.d;
+      if (m.k === 'boost') { me.boostT = m.d; if (performance.now() - (this.boostAt || 0) > 1500) kick(me); }
       else if (m.k === 'stun') me.stunT = m.d;
       else if (m.k === 'mass') { me.mul = m.mul; me.mulT = m.d; }
       else if (m.k === 'bump') this.bumpT = m.d;
@@ -186,7 +190,7 @@ export class PracticeSession {
   }
   useItem() {
     const it = this.item; if (!it) return; this.item = null; const me = this.me, t = this.race.time;
-    if (it === 'boost') { me.boostT = ITEM.boostTime; this.onFx?.({ t: 'fx', k: 'boost', d: ITEM.boostTime }); }
+    if (it === 'boost') { me.boostT = ITEM.boostTime; kick(me); this.onFx?.({ t: 'fx', k: 'boost', d: ITEM.boostTime }); }
     else if (it === 'ram') { me.ramT = ITEM.ramTime; this.onFx?.({ t: 'fx', k: 'ram', d: ITEM.ramTime }); }
     else if (it === 'eclipse') this.onFx?.({ t: 'fx', k: 'eclipse', d: ITEM.eclipseTime, demo: true });
     else if (it === 'rocket') { let best = null, bd = 1e9; for (const c of this.dummies) { const d = Math.hypot(c.x - me.x, c.y - me.y); if (d < bd) { bd = d; best = c; } } this.rkObjs.push({ x: me.x, y: me.y, h: me.heading, t: best, born: t }); }

@@ -8,9 +8,9 @@ export function roadHalfWidth(kind) { return (ROAD_WIDTH[kind] ?? DEFAULT_ROAD_W
 export function buildWorld(map) {
   const world = {
     map, synthetic: !!map.meta?.synthetic,
-    roads: [], decorRoads: [], buildings: [], schools: [], pitches: [], labels: [],
+    roads: [], decorRoads: [], shortcuts: [], buildings: [], schools: [], pitches: [], labels: [],
     obstacles: [], bounds: null,
-    onRoad, addObstacle, queryObstacles
+    onRoad, addObstacle, queryObstacles, addShortcut
   };
 
   const segGrid = new Grid(25), segs = [];
@@ -58,24 +58,63 @@ export function buildWorld(map) {
     o.bb = bbox(o.pts); const id = world.obstacles.length; world.obstacles.push(o);
     obstGrid.insert(id, o.bb[0], o.bb[1], o.bb[2], o.bb[3]);
   }
+  // Schleichweg (Fußweg, der ein Stück abkürzt): ab jetzt befahrbar wie Straße
+  function addShortcut(pts, hw) {
+    world.shortcuts.push({ pts, hw });
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], id = segs.length; segs.push([a[0], a[1], b[0], b[1], hw]);
+      segGrid.insert(id, Math.min(a[0], b[0]) - hw, Math.min(a[1], b[1]) - hw, Math.max(a[0], b[0]) + hw, Math.max(a[1], b[1]) + hw);
+    }
+  }
   function queryObstacles(x0, y0, x1, y1, cb) { obstGrid.query(x0, y0, x1, y1, id => cb(world.obstacles[id])); }
 
   world.labels = buildLabels(world.roads);
   return world;
 }
 
-// Straßennamen entlang der Straßen: Position, Winkel (lesbar gedreht), Schriftgröße (m)
+// Straßennamen: Abschnitte gleichen Namens zu durchgehenden Linien verbinden (OSM teilt Straßen in viele kurze Stücke),
+// dann alle ~150 m ein Namensschild auf die Fahrbahn. Wichtig = lange Straßen oder Haupt-/Sammelstraßen.
+export const IMPORTANT_STREETS = 14;
+function chainsByName(roads) {
+  const by = new Map();
+  for (const r of roads) if (r.name) { if (!by.has(r.name)) by.set(r.name, []); by.get(r.name).push(r); }
+  const out = [];
+  const key = p => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
+  for (const [name, rs] of by) {
+    const left = rs.map(r => ({ pts: r.pts.slice(), hw: r.hw, kind: r.kind }));
+    let total = 0; for (const r of left) for (let i = 1; i < r.pts.length; i++) total += Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]);
+    const major = rs.some(r => /^(primary|secondary|tertiary)/.test(r.kind));
+    while (left.length) {
+      const c = left.shift(); let grown = true;
+      while (grown) {
+        grown = false;
+        for (let k = 0; k < left.length; k++) {
+          const o = left[k], ce = key(c.pts.at(-1)), cs = key(c.pts[0]), os = key(o.pts[0]), oe = key(o.pts.at(-1));
+          if (ce === os) c.pts.push(...o.pts.slice(1));
+          else if (ce === oe) c.pts.push(...o.pts.slice(0, -1).reverse());
+          else if (cs === oe) c.pts.unshift(...o.pts.slice(0, -1));
+          else if (cs === os) c.pts.unshift(...o.pts.slice(1).reverse());
+          else continue;
+          c.hw = Math.max(c.hw, o.hw); left.splice(k, 1); grown = true; break;
+        }
+      }
+      out.push({ name, pts: c.pts, hw: c.hw, total, major });
+    }
+  }
+  return out;
+}
 function buildLabels(roads) {
-  const labels = [];
-  for (const r of roads) {
-    if (!r.name) continue;
+  const labels = [], chains = chainsByName(roads);
+  const rank = [...new Set(chains.slice().sort((a, b) => b.total - a.total).map(c => c.name))];
+  const imp = new Set(rank.slice(0, IMPORTANT_STREETS)); for (const c of chains) if (c.major) imp.add(c.name);
+  for (const r of chains) {
     const pts = r.pts, cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const L = cum[cum.length - 1];
-    const size = Math.max(2.6, Math.min(5, r.hw * 1.15));
+    const size = Math.max(2.4, Math.min(4.2, r.hw * 1.05));
     const tl = r.name.length * size * 0.58;
-    if (L < tl * 1.1) continue;
-    const spacing = Math.max(140, tl * 2.2);
+    if (L < tl * 1.15) continue;
+    const spacing = Math.max(150, tl * 2.5);
     const n = Math.max(1, Math.round(L / spacing));
     const at = s => {
       let i = 1; while (i < cum.length - 1 && cum[i] < s) i++;
@@ -86,9 +125,10 @@ function buildLabels(roads) {
       const s = (k + 0.5) * L / n;
       if (s - tl / 2 < 0 || s + tl / 2 > L) continue;
       const a = at(s - tl / 2), b = at(s + tl / 2), c = at(s);
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < tl * 0.9) continue;     // nicht über einen Knick schreiben
       let ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
       if (ang > Math.PI / 2 || ang < -Math.PI / 2) ang += Math.PI;
-      labels.push({ text: r.name, x: c[0], y: c[1], ang, size, hw: r.hw });
+      labels.push({ text: r.name, x: c[0], y: c[1], ang, size, hw: r.hw, imp: imp.has(r.name) });
     }
   }
   return labels;

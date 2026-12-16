@@ -101,7 +101,7 @@ export class Room {
   }
 
   onJoin(conn, m) {
-    if (conn.player) return;
+    if (conn.player) { const p = conn.player; conn.send({ t: 'welcome', id: p.id, token: p.token, colors: COLORS, courses: COURSES.map(c => ({ id: c.id, label: c.label })) }); this.sendPhaseTo(p); return; }   // doppelt geklickt: Antwort wiederholen
     const token = String(m.token || '').slice(0, 40);
     let p = token && [...this.players.values()].find(x => x.token === token);
     if (p) {                                                     // Wiederverbinden (z. B. WLAN-Aussetzer)
@@ -246,7 +246,7 @@ export class Room {
     const mode = this.settings.mode;
     let course; try { course = mode === 'race' ? this.courseFor(this.settings.course, this.settings.obstacles) : this.arenaFor(mode); } catch (e) { return this.hosts.forEach(h => h.send({ t: 'error', msg: 'Strecke nicht baubar: ' + e.message })); }
     this.course = course; this.world = course.world; this.boxes = placeBoxes(course, this.world, this.settings.items); this.taken = new Map(); this.rockets = []; this.uid = 1; this.openB = new Map(); this.endAt = null;
-    this.limitS = Math.max(30, Math.min(90, Math.round(course.route.length / 1000 * 47)));   // Zeitlimit 30–90 s je nach Streckenlänge (ca. 47 s pro km)
+    this.limitS = Math.max(30, Math.min(90, Math.round(course.route.length / 1000 * 41)));   // Zeitlimit 30–90 s je nach Streckenlänge (ca. 41 s pro km)
     this.sig = `${this.courseSig(course)}:${this.boxes.length}`;
     this.race = new Race(this.world, course); this.race.laps = this.settings.laps; this.race.countdown = COUNTDOWN;
     this.results = null; this.firstFinishAt = null; this.raceNo++;

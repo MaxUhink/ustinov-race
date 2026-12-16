@@ -79,3 +79,12 @@ Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 
 - PUG-Logos stehen als Hindernisse auf einer Fahrbahnhälfte (nach der ersten Berührung 3 s für einen selbst durchfahrbar), abwechselnd links/rechts, Abstand ca. 110 m (wenig: 220 m, viel: 75 m); nicht in Kurven, an Checkpoints oder Zebrastreifen.
 - Item-Blasen haben je Item eine eigene Farbe (⚡ gelb, 🚀 rot, 🌑 lila, 🐏 blau) und ein großes Symbol; Einsammel-Radius 3,6 m.
 - Fußgänger: Schulkinder (Zebrastreifen, Kita, Grundschule) und ältere Menschen (Kirche, Bäcker) queren die Fahrbahn; Berührung = kurz anhalten. Das „DU“-Schild sitzt jetzt unter dem eigenen Auto.
+
+## Änderungen nach dem Klassentest (Dezember 2026)
+
+- Tempo wieder höher: 27 m/s (97 km/h) statt 23; Zeitlimit ca. 41 s pro km.
+- Wände nicht mehr „klebrig“: Wandreibung nur einmal pro Schritt, mehr Abprall, kräftigerer Rückwärtsgang (22 m/s², bis 14 m/s), langsam besser lenkbar.
+- Boost zündet sofort beim Drücken (wartet nicht auf den Server) und gibt einen spürbaren Schub nach vorn.
+- Beitreten robuster: Verbindung wird nie aufgegeben, Klick ohne Antwort baut die Verbindung nach 5 s neu auf, doppelter Klick schadet nicht, Kennung pro Browser-Tab.
+- Schleichwege: höchstens 2 pro Strecke (echte Fußwege oder Trampelpfade über freie Fläche), sparen 25–100 m, gezeichnet wie ein etwas breiterer Fußweg. Derzeit: mittel 1, lang 2, sonst keiner.
+- Straßennamen: die 14 längsten Straßen plus alle Straßen der Strecke stehen dezent auf der Fahrbahn; in 3D zusätzlich ein Straßenschild nach dem Einbiegen.

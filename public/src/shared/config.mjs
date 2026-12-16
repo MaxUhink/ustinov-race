@@ -52,10 +52,10 @@ export const courseConfig = id => { const c = COURSES.find(x => x.id === id) || 
 export const CAR = { length: 4.2, width: 1.9, circleR: 1.0, circleOffsets: [-1.4, 0, 1.4] };
 
 export const PHYS = {
-  accel: 13, brake: 32, reverseAccel: 14, maxReverse: 10,
-  maxSpeed: 23, maxSpeedGrass: 8,          // m/s  (23 m/s = 83 km/h; langsamer für leichteres Lenken)
+  accel: 15, brake: 32, reverseAccel: 22, maxReverse: 14,   // Rückwärts kräftiger: von der Wand schnell wieder weg
+  maxSpeed: 27, maxSpeedGrass: 8,          // m/s  (27 m/s = 97 km/h; zwischen der ersten Version 31 und der langsamen 23)
   coastRoad: 0.25, coastGrass: 1.2,
   maxTurn: 2.0,                            // rad/s bei idealer Geschwindigkeit
   grip: 8.0, gripHandbrake: 1.3,           // seitliche Dämpfung (1/s): kleiner = mehr Drift
-  restitution: 0.35, wallFriction: 0.96
+  restitution: 0.45, wallFriction: 0.985   // Wandreibung nur einmal pro Schritt: an der Wand entlang nicht mehr „klebrig“
 };

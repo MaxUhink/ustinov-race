@@ -282,8 +282,10 @@ function startOnline() {
   $('sayIn').value = $('sayIn2').value = localStorage.getItem('ur-say') || '';
   for (const id of ['sayIn', 'sayIn2']) $(id).onchange = e => { const v = e.target.value.trim(); $('sayIn').value = $('sayIn2').value = v; localStorage.setItem('ur-say', v); if (joined) net.send({ t: 'profile', say: v }); };
   // Token bleibt im Browser gespeichert: wer den Browser schließt und wiederkommt, bekommt sein Fahrzeug und seine Punkte zurück
-  let token = localStorage.getItem('ur-token') || sessionStorage.getItem('ur-token') || (Math.random().toString(36).slice(2) + Date.now().toString(36));
-  localStorage.setItem('ur-token', token);
+  // Kennung pro Browser-Tab (nicht für alle Tabs gleich: zwei Tabs/zwei Kinder am selben Gerät würden sich sonst gegenseitig hinauswerfen)
+  let token = sessionStorage.getItem('ur-token') || (Math.random().toString(36).slice(2) + Date.now().toString(36));
+  sessionStorage.setItem('ur-token', token);
+  let pendingJoin = false, joinTimer = null;
 
   const drawSwatches = () => {
     for (const id of ['swatches', 'swatches2']) {
@@ -340,7 +342,7 @@ function startOnline() {
   const net = createNet(m => {
     switch (m.t) {
       case 'welcome':
-        state.myId = m.id; colors = m.colors; courses = m.courses; joined = true; if (!colors.includes(myColor)) myColor = colors[0];
+        state.myId = m.id; colors = m.colors; courses = m.courses; joined = true; pendingJoin = false; clearTimeout(joinTimer); $('joinErr').textContent = ''; if (!colors.includes(myColor)) myColor = colors[0];
         drawSwatches(); $('nameIn2').value = $('nameIn').value; showLobby(); break;
       case 'lobby': lobbyMsg = m; drawLobby(); warm(m.settings); break;
       case 'start': onStart(m); break;
@@ -350,7 +352,7 @@ function startOnline() {
       case 'results': onResults(m); break;
       case 'tolobby': toLobby(); break;
       case 'pinfo': state.session?.setInfo?.(m.p); if (m.p.id === state.myId && m.p.name) { $('nameIn').value = $('nameIn2').value = m.p.name; localStorage.setItem('ur-name', m.p.name); } break;
-      case 'kicked': joined = false; token = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('ur-token', token); $('joinErr').textContent = 'Du wurdest von der Lehrkraft entfernt.'; toLobby(); break;
+      case 'kicked': joined = false; token = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('ur-token', token); $('joinErr').textContent = 'Du wurdest von der Lehrkraft entfernt.'; toLobby(); break;
       case 'error': $('joinErr').textContent = m.msg; break;
       case 'swapreq': {
         const box = $('swapBox'); box.querySelector('p').textContent = `${m.name} (Team ${m.team === 'r' ? 'Rot' : 'Blau'}) möchte mit dir das Team tauschen.`; box.classList.remove('hidden');
@@ -360,14 +362,22 @@ function startOnline() {
     }
   }, st => {
     $('conn').classList.toggle('hidden', st !== 'reconnecting');
-    if (st === 'open') { $('joinBtn').disabled = false; $('joinBtn').textContent = 'Los geht’s!'; if (joined) sendJoin(); }
+    if (st === 'open') { $('joinBtn').disabled = false; $('joinBtn').textContent = 'Los geht’s!'; if (joined || pendingJoin) sendJoin(); if (!pendingJoin) $('joinErr').textContent = ''; }
     if (st === 'failed') {
-      $('joinBtn').disabled = true; $('joinBtn').textContent = 'Kein Server erreichbar';
+      $('joinBtn').disabled = false; $('joinBtn').textContent = 'Erneut versuchen';
       $('joinErr').innerHTML = 'Der Spielserver ist nicht erreichbar (evtl. startet er gerade – kurz warten und Seite neu laden). <a href="?solo" style="color:#ffd54f">Alleine fahren</a>';
     }
   });
   const sendJoin = () => net.send({ t: 'join', name: $('nameIn').value.trim() || 'Fahrer', color: myColor, kind: myKind, token, say: $('sayIn').value.trim() });
-  $('joinBtn').onclick = () => { const n = $('nameIn').value.trim(); if (!n) { $('joinErr').textContent = 'Bitte einen Namen eingeben.'; return; } localStorage.setItem('ur-name', n); $('joinErr').textContent = ''; sendJoin(); };
+  $('joinBtn').onclick = () => {
+    const n = $('nameIn').value.trim(); if (!n) { $('joinErr').textContent = 'Bitte einen Namen eingeben.'; return; } localStorage.setItem('ur-name', n);
+    pendingJoin = true; $('joinErr').textContent = net.open ? 'Trete bei …' : 'Verbinde mit dem Server …';
+    if (net.open) sendJoin(); else net.reconnect();
+    clearTimeout(joinTimer); joinTimer = setTimeout(() => {          // keine Antwort: Verbindung hängt vermutlich -> neu verbinden, Beitritt folgt automatisch
+      if (joined) return; $('joinErr').textContent = 'Keine Antwort – verbinde neu …'; net.reconnect();
+      joinTimer = setTimeout(() => { if (!joined) $('joinErr').innerHTML = 'Beitritt klappt gerade nicht. Bitte WLAN prüfen und die Seite neu laden. <a href="?solo" style="color:#ffd54f">Alleine fahren</a>'; }, 8000);
+    }, 5000);
+  };
   $('nameIn').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
   $('nameIn2').onchange = () => { const n = $('nameIn2').value.trim(); if (n) { localStorage.setItem('ur-name', n); net.send({ t: 'profile', name: n }); } };
 

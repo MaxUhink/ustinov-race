@@ -17,7 +17,7 @@ export function createCar(id, pose) {
 
 const _n = {};
 function collide(car, world) {
-  const fx = Math.cos(car.heading), fy = Math.sin(car.heading), r = CAR.circleR;
+  const fx = Math.cos(car.heading), fy = Math.sin(car.heading), r = CAR.circleR; let hit = false;
   for (let pass = 0; pass < 2; pass++) {
     for (const off of CAR.circleOffsets) {
       const cx = car.x + fx * off, cy = car.y + fy * off;
@@ -34,12 +34,13 @@ function collide(car, world) {
         const vn = car.vx * _n.nx + car.vy * _n.ny;
         if (vn < 0) {
           car.vx -= (1 + PHYS.restitution) * vn * _n.nx; car.vy -= (1 + PHYS.restitution) * vn * _n.ny;
-          car.vx *= PHYS.wallFriction; car.vy *= PHYS.wallFriction;
+          hit = true;
           if (-vn > 3) { car.hits++; car.lastHit = -vn; }
         }
       });
     }
   }
+  if (hit) { car.vx *= PHYS.wallFriction; car.vy *= PHYS.wallFriction; }   // Reibung an der Wand einmal pro Schritt (früher je Kontakt: klebte)
 }
 
 // Schulkinder auf der Fahrbahn: Berührung = kurze Betäubung (wie Sonnenfinsternis), Auto wird fast gestoppt
@@ -85,7 +86,7 @@ export function stepCar(car, input, dt, world) {
   // Welt-Geschwindigkeit im alten Rahmen, dann drehen -> leichtes Driften
   car.vx = fx * vf - fy * vl; car.vy = fy * vf + fx * vl;
   car.steer += (input.steer - car.steer) * Math.min(1, dt * 9);
-  const sf = Math.max(-1, Math.min(1, vf / 6));
+  const sf = Math.max(-1, Math.min(1, vf / 4));       // auch langsam (z. B. rückwärts von der Wand weg) gut lenkbar
   car.heading += car.steer * P.maxTurn * sf * (1 - 0.45 * Math.min(Math.abs(vf) / P.maxSpeed, 1)) * dt;
   fx = Math.cos(car.heading); fy = Math.sin(car.heading);
   vf = car.vx * fx + car.vy * fy; vl = -car.vx * fy + car.vy * fx;

@@ -26,8 +26,9 @@ export function createRenderer(canvas, world, course) {
   // Straßen: je Typ ein Pfad, damit nur ~10 Strokes pro Frame nötig sind
   // … und in 120-m-Kacheln zerlegt: pro Bild werden nur die sichtbaren Kacheln gezeichnet (wichtig für langsame Handys)
   const RC = 120, groups = new Map(), tiles = new Map();
-  for (const r of [...world.roads, ...world.decorRoads]) {
-    const kind = r.kind, width = r.hw ? r.hw * 2 : 1.2, k = kind + '|' + width;
+  const scRoads = (course.shortcuts || []).map(c => ({ kind: 'footway', pts: c.pts, w: 2.4 }));      // Schleichwege: wie ein Fußweg, nur etwas breiter
+  for (const r of [...world.roads, ...world.decorRoads, ...scRoads]) {
+    const kind = r.kind, width = r.w || (r.hw ? r.hw * 2 : 1.2), k = kind + '|' + width;
     if (!groups.has(k)) groups.set(k, { key: k, kind, width, decor: !r.hw });
     let prev = null;
     for (let i = 0; i < r.pts.length - 1; i++) {
@@ -38,6 +39,7 @@ export function createRenderer(canvas, world, course) {
       path.lineTo(b[0], b[1]); prev = tk + '|' + i;
     }
   }
+  const routeNames = new Set(course.info?.streetsDriven || []);
   const roadGroups = [...groups.values()].sort((a, b) => a.width - b.width), roadTiles = [...tiles.values()];
   const scenery = buildScenery(world);
 
@@ -325,13 +327,14 @@ export function createRenderer(canvas, world, course) {
     // Straßennamen
     const px = cam.ppm;
     for (const l of world.labels) {
+      if (!l.imp && !routeNames.has(l.text)) continue;                   // nur wichtige Straßen und die der Strecke
       if (l.size * px < (view ? 3.5 : 7)) continue;
       if (l.x < vx0 - 40 || l.x > vx1 + 40 || l.y < vy0 - 40 || l.y > vy1 + 40) continue;
       if (course.places?.spots.some(sp => Math.hypot(sp.x - l.x, sp.y - l.y) < 12)) continue;      // Namen nicht über Zebrastreifen/Kindern
       ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.ang + (Math.cos(l.ang + cam.a) < 0 ? Math.PI : 0));
       ctx.font = `bold ${l.size * 0.8}px system-ui, Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = l.size * .16; ctx.strokeStyle = 'rgba(40,42,46,.85)'; ctx.strokeText(l.text, 0, 0);
-      ctx.fillStyle = '#fff'; ctx.fillText(l.text, 0, 0); ctx.restore();
+      ctx.globalAlpha = .7; ctx.lineWidth = l.size * .16; ctx.strokeStyle = 'rgba(40,42,46,.85)'; ctx.strokeText(l.text, 0, 0);
+      ctx.fillStyle = '#fff'; ctx.fillText(l.text, 0, 0); ctx.globalAlpha = 1; ctx.restore();
     }
     ctx.textBaseline = 'alphabetic';
 
