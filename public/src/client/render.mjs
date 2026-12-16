@@ -1,5 +1,5 @@
 // Canvas-Rendering. Alle Zeichnungen in Weltmeter-Koordinaten (Kamera = Transform).
-import { CAR, ROAD_STYLE, ROAD_WIDTH, DEFAULT_ROAD_WIDTH , PHYS } from '../shared/config.mjs';
+import { CAR, PHYS, ROAD_STYLE, ROAD_WIDTH, DEFAULT_ROAD_WIDTH } from '../shared/config.mjs';
 import { ITEMS } from '../shared/items.mjs';
 import { kidsAt, PLACE_ICON } from '../shared/places.mjs';
 import { drawVehicle } from './vehicles.mjs';
@@ -271,6 +271,26 @@ export function createRenderer(canvas, world, course) {
       ctx.restore();
     }
 
+    // PUG-Ringe auf der Strecke (Hindernisse)
+    for (const pg of course.pugs || []) {
+      if (pg.x < vx0 - 5 || pg.x > vx1 + 5 || pg.y < vy0 - 5 || pg.y > vy1 + 5) continue;
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(pg.x + .35, pg.y + .35, pg.r + .2, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(pg.x, pg.y, pg.r + .2, 0, 7); ctx.fill();
+      if (ready(imgRing)) ctx.drawImage(imgRing, pg.x - pg.r, pg.y - pg.r, pg.r * 2, pg.r * 2);
+      else { const C = ['#e94e1b', '#2a9fd6', '#f4b400', '#8bb83a', '#b4318e', '#0097a7']; for (let i = 0; i < 6; i++) { ctx.strokeStyle = C[i]; ctx.lineWidth = .5; ctx.beginPath(); ctx.arc(pg.x, pg.y, pg.r * .7, i * 1.047, (i + 1) * 1.047); ctx.stroke(); } }
+    }
+    // Kurvenschilder: Vorwarnschild 45 m vor jeder Kurve (bleibt aufrecht lesbar)
+    if (!view) for (const c of course.curves || []) {
+      const a = c.adv, x = a.x - a.ty * (a.hw + 2.5), y = a.y + a.tx * (a.hw + 2.5);
+      if (x < vx0 - 8 || x > vx1 + 8 || y < vy0 - 8 || y > vy1 + 8) continue;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(-(cam.a || 0)); const S = 2.6;
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#d32f2f'; ctx.lineWidth = .45; ctx.beginPath(); ctx.roundRect(-S, -S, 2 * S, 2 * S, .6); ctx.fill(); ctx.stroke();
+      if (!c.right) ctx.scale(-1, 1);
+      ctx.strokeStyle = '#111'; ctx.lineWidth = .55; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-.8, 1.6); ctx.lineTo(-.8, -.2); ctx.quadraticCurveTo(-.8, -1, 0, -1); ctx.lineTo(.4, -1); ctx.stroke();
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.moveTo(.3, -1.9); ctx.lineTo(1.5, -1); ctx.lineTo(.3, -.1); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
     // Orte: Zebrastreifen, Schulkinder, Markierungen (Bäcker, Schule, Kirche …)
     { const clk = session.race?.time || 0, KC = ['#e53935', '#1e88e5', '#fdd835', '#43a047'];
       for (const sp of course.places?.spots || []) {
@@ -312,10 +332,12 @@ export function createRenderer(canvas, world, course) {
       for (const b of session.boxes) {
         if (session.taken.has(b.id) || b.x < vx0 - 5 || b.x > vx1 + 5 || b.y < vy0 - 5 || b.y > vy1 + 5) continue;
         const y = b.y + Math.sin(tt * 3 + b.id) * 0.35;
-        ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = .22;
-        ctx.beginPath(); ctx.arc(b.x, y, 2.1, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(b.x - .7, y - .8, .45, 0, 7); ctx.fill();
-        ctx.font = '2.5px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillStyle = '#000'; ctx.save(); ctx.translate(b.x, y); ctx.rotate(-cam.a); ctx.fillText(b.icon || ITEMS[b.type].icon, 0, .15); ctx.restore();
+        const pr = 3.1 + Math.sin(tt * 5 + b.id) * .35;      // größer und pulsierend: früher zu erkennen
+        ctx.fillStyle = 'rgba(255,214,0,.35)'; ctx.beginPath(); ctx.arc(b.x, y, pr + .9, 0, 7); ctx.fill();
+        ctx.fillStyle = 'rgba(255,248,200,.85)'; ctx.strokeStyle = '#ff9800'; ctx.lineWidth = .35;
+        ctx.beginPath(); ctx.arc(b.x, y, pr, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.arc(b.x - 1, y - 1.1, .6, 0, 7); ctx.fill();
+        ctx.font = '3.6px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillStyle = '#000'; ctx.save(); ctx.translate(b.x, y); ctx.rotate(-cam.a); ctx.fillText(b.icon || ITEMS[b.type].icon, 0, .15); ctx.restore();
       }
       ctx.font = '2.8px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
       for (const r of [...session.rockets, ...(session.srk || [])]) { ctx.save(); ctx.translate(r[0], r[1]); ctx.rotate(r[2]); ctx.fillStyle = 'rgba(255,140,0,.85)'; ctx.beginPath(); ctx.moveTo(-1.2, -.5); ctx.lineTo(-3 - Math.random(), 0); ctx.lineTo(-1.2, .5); ctx.fill(); ctx.fillStyle = '#e0e0e0'; ctx.beginPath(); ctx.roundRect(-1.4, -.6, 2.8, 1.2, .5); ctx.fill(); ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(1.4, 0, .6, 0, 7); ctx.fill(); ctx.restore(); }

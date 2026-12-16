@@ -230,5 +230,38 @@ export function buildCourse(world, cfg = COURSE) {
   world.zones = places.zones; world.kids = places.spots;
   info.places = { kreuzungen: places.spots.length, boxen: places.boxes.length, marken: places.marks.length };
 
-  return { route, gates, arrows, barriers, spawn, graph: g, warnings, info, laps: cfg.laps, countdown: cfg.countdown, startNode, places };
+  // Kurven (für Schilder und Pfeile): Richtungsänderung über 20 m von mehr als ca. 23°
+  const curves = findCurves(route);
+  // PUG-Ringe auf der Strecke: Hindernisse auf einer Fahrbahnhälfte (abwechselnd links/rechts), nicht in Kurven, nicht am Zebrastreifen
+  const pugs = [], L = route.length, stepP = 110 / ({ wenig: 0.5, mittel: 1, viel: 1.5 }[lvl] || 1);
+  let side = 1;
+  for (let s0 = 90; s0 < L - 45; s0 += stepP) {
+    let s1 = s0; const bad = s => curves.some(c => Math.abs(c.s - s) < 22) || gates.some(gt => Math.abs(gt.s - s) < 8);
+    while (s1 < s0 + 30 && bad(s1)) s1 += 3;
+    if (bad(s1)) continue;
+    const p = route.pointAt(s1);
+    if (places.spots.some(k => Math.hypot(k.x - p.x, k.y - p.y) < 25) || barriers.some(b => Math.hypot(b.x - p.x, b.y - p.y) < 12)) continue;
+    const r = 1.25, lat = side * Math.max(1.7, p.hw * 0.45), x = p.x - p.ty * lat, y = p.y + p.tx * lat; side = -side;
+    const pts = []; for (let k = 0; k < 8; k++) pts.push([x + Math.cos(k * Math.PI / 4) * r, y + Math.sin(k * Math.PI / 4) * r]);
+    pugs.push({ i: pugs.length, x, y, r, tx: p.tx, ty: p.ty, s: s1 }); world.addObstacle({ pts, kind: 'pug' });
+  }
+  info.pugs = pugs.length; info.curves = curves.length;
+
+  return { route, gates, arrows, barriers, spawn, graph: g, warnings, info, laps: cfg.laps, countdown: cfg.countdown, startNode, places, curves, pugs };
+}
+
+// Kurven entlang der Route: Scheitel (s, Richtung d>0 = rechts), Schild 45 m vorher, Richtungstafel am Scheitel außen
+export function findCurves(route) {
+  const L = route.length, out = []; if (!L) return out;
+  const hAt = s => { const p = route.pointAt(((s % L) + L) % L); return Math.atan2(p.ty, p.tx); };
+  const turn = s => Math.atan2(Math.sin(hAt(s + 10) - hAt(s - 10)), Math.cos(hAt(s + 10) - hAt(s - 10)));
+  let best = null;
+  for (let s = 0; s < L; s += 2) {
+    const d = turn(s);
+    if (Math.abs(d) > 0.4) { if (!best || Math.abs(d) > Math.abs(best.d)) best = { s, d }; }
+    else if (best) { out.push(best); best = null; }
+  }
+  if (best) out.push(best);
+  return out.filter((c, i) => !out.some((o, j) => j !== i && Math.abs(o.s - c.s) < 18 && Math.abs(o.d) > Math.abs(c.d)))
+    .map(c => ({ s: c.s, d: c.d, right: c.d > 0, apex: route.pointAt(c.s), adv: route.pointAt(((c.s - 45) % L + L) % L) }));
 }

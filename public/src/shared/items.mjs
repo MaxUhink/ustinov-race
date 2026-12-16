@@ -10,7 +10,7 @@ export const ITEMS = {
 };
 export const ITEM_KEYS = Object.keys(ITEMS);
 export const ITEM = {
-  boxRadius: 3.2, respawn: 5, eclipseRespawn: 10,            // Box wird eingesammelt, wenn man näher als boxRadius kommt; nach 5 s ist sie wieder da
+  boxRadius: 3.6, respawn: 5, eclipseRespawn: 10,            // Box wird eingesammelt, wenn man näher als boxRadius kommt; nach 5 s ist sie wieder da
   boostTime: 3, ramTime: 3, stunTime: 1, eclipseTime: 1.5,
   rocketSpeed: 55, rocketLife: 8, hitRadius: 2.6
 };
