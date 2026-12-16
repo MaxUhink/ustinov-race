@@ -1,5 +1,5 @@
 // Canvas-Rendering. Alle Zeichnungen in Weltmeter-Koordinaten (Kamera = Transform).
-import { CAR, ROAD_STYLE, ROAD_WIDTH, DEFAULT_ROAD_WIDTH } from '../shared/config.mjs';
+import { CAR, ROAD_STYLE, ROAD_WIDTH, DEFAULT_ROAD_WIDTH , PHYS } from '../shared/config.mjs';
 import { ITEMS } from '../shared/items.mjs';
 import { kidsAt, PLACE_ICON } from '../shared/places.mjs';
 import { drawVehicle } from './vehicles.mjs';
@@ -155,7 +155,7 @@ export function createRenderer(canvas, world, course) {
     // Kamera: folgt dem Auto, Zoom nimmt mit Tempo ab
     if (view) { cam.x = view.x; cam.y = view.y; cam.ppm = view.ppm; cam.init = true; }       // Tafel-Ansicht: feste Kamera über der ganzen Strecke
     else {
-      const sp = Math.min(Math.hypot(car.vx, car.vy) / 31, 1);
+      const sp = Math.min(Math.hypot(car.vx, car.vy) / PHYS.maxSpeed, 1);
       const targetPpm = (innerHeight / (80 + 55 * sp));
       cam.ppm += (targetPpm - cam.ppm) * 0.05;
       const lx = car.x + car.vx * 0.35, ly = car.y + car.vy * 0.35;
