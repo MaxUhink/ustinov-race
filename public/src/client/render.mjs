@@ -276,6 +276,7 @@ export function createRenderer(canvas, world, course) {
       if (pg.x < vx0 - 5 || pg.x > vx1 + 5 || pg.y < vy0 - 5 || pg.y > vy1 + 5) continue;
       ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(pg.x + .35, pg.y + .35, pg.r + .2, 0, 7); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(pg.x, pg.y, pg.r + .2, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#d32f2f'; ctx.lineWidth = .45; ctx.setLineDash([.9, .6]); ctx.beginPath(); ctx.arc(pg.x, pg.y, pg.r + .55, 0, 7); ctx.stroke(); ctx.setLineDash([]);   // rot-weißer Warnrand
       if (ready(imgRing)) ctx.drawImage(imgRing, pg.x - pg.r, pg.y - pg.r, pg.r * 2, pg.r * 2);
       else { const C = ['#e94e1b', '#2a9fd6', '#f4b400', '#8bb83a', '#b4318e', '#0097a7']; for (let i = 0; i < 6; i++) { ctx.strokeStyle = C[i]; ctx.lineWidth = .5; ctx.beginPath(); ctx.arc(pg.x, pg.y, pg.r * .7, i * 1.047, (i + 1) * 1.047); ctx.stroke(); } }
     }
@@ -332,12 +333,11 @@ export function createRenderer(canvas, world, course) {
       for (const b of session.boxes) {
         if (session.taken.has(b.id) || b.x < vx0 - 5 || b.x > vx1 + 5 || b.y < vy0 - 5 || b.y > vy1 + 5) continue;
         const y = b.y + Math.sin(tt * 3 + b.id) * 0.35;
-        const pr = 3.1 + Math.sin(tt * 5 + b.id) * .35;      // größer und pulsierend: früher zu erkennen
-        ctx.fillStyle = 'rgba(255,214,0,.35)'; ctx.beginPath(); ctx.arc(b.x, y, pr + .9, 0, 7); ctx.fill();
-        ctx.fillStyle = 'rgba(255,248,200,.85)'; ctx.strokeStyle = '#ff9800'; ctx.lineWidth = .35;
-        ctx.beginPath(); ctx.arc(b.x, y, pr, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.arc(b.x - 1, y - 1.1, .6, 0, 7); ctx.fill();
-        ctx.font = '3.6px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillStyle = '#000'; ctx.save(); ctx.translate(b.x, y); ctx.rotate(-cam.a); ctx.fillText(b.icon || ITEMS[b.type].icon, 0, .15); ctx.restore();
+        const pr = 3.2 + Math.sin(tt * 5 + b.id) * .35, col = ITEMS[b.type]?.color || '#ffc400';   // Farbe je Item-Art
+        ctx.globalAlpha = .4; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, y, pr + 1.1, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, y, pr, 0, 7); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(b.x, y, pr - .6, 0, 7); ctx.fill();
+        ctx.font = '4.2px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillStyle = '#000'; ctx.save(); ctx.translate(b.x, y); ctx.rotate(-cam.a); ctx.fillText(b.icon || ITEMS[b.type].icon, 0, .2); ctx.restore();
       }
       ctx.font = '2.8px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
       for (const r of [...session.rockets, ...(session.srk || [])]) { ctx.save(); ctx.translate(r[0], r[1]); ctx.rotate(r[2]); ctx.fillStyle = 'rgba(255,140,0,.85)'; ctx.beginPath(); ctx.moveTo(-1.2, -.5); ctx.lineTo(-3 - Math.random(), 0); ctx.lineTo(-1.2, .5); ctx.fill(); ctx.fillStyle = '#e0e0e0'; ctx.beginPath(); ctx.roundRect(-1.4, -.6, 2.8, 1.2, .5); ctx.fill(); ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(1.4, 0, .6, 0, 7); ctx.fill(); ctx.restore(); }

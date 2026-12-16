@@ -3,10 +3,10 @@ import { polyDistance } from './geometry.mjs';
 import { arenaBoxes } from './arena.mjs';
 
 export const ITEMS = {
-  boost:   { icon: '⚡', name: 'Boost' },
-  rocket:  { icon: '🚀', name: 'Rakete' },
-  eclipse: { icon: '🌑', name: 'Sonnenfinsternis' },
-  ram:     { icon: '🐏', name: 'Rammbock' }
+  boost:   { icon: '⚡', name: 'Boost', color: '#ffc400' },
+  rocket:  { icon: '🚀', name: 'Rakete', color: '#e53935' },
+  eclipse: { icon: '🌑', name: 'Sonnenfinsternis', color: '#8e24aa' },
+  ram:     { icon: '🐏', name: 'Rammbock', color: '#1e88e5' }
 };
 export const ITEM_KEYS = Object.keys(ITEMS);
 export const ITEM = {

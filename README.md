@@ -77,4 +77,4 @@ Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 
 
 - Vor jeder Kurve (über ca. 23°) steht 45 m vorher ein Vorwarnschild mit Pfeil am Fahrbahnrand.
 - PUG-Ringe stehen als Hindernisse auf einer Fahrbahnhälfte, abwechselnd links/rechts, Abstand ca. 110 m (wenig: 220 m, viel: 75 m); nicht in Kurven, an Checkpoints oder Zebrastreifen.
-- Item-Boxen sind größer und pulsieren mit gelbem Schein; Einsammel-Radius 3,6 m.
+- Item-Blasen haben je Item eine eigene Farbe (⚡ gelb, 🚀 rot, 🌑 lila, 🐏 blau) und ein großes Symbol; Einsammel-Radius 3,6 m.
