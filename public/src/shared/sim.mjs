@@ -4,6 +4,7 @@ import { PHYS, CAR } from './config.mjs';
 import { polyDistance, segIntersect } from './geometry.mjs';
 import { kidsAt, KID } from './places.mjs';
 
+export const PUG_PASS = 3;     // Sekunden, die ein PUG-Logo nach der ersten Berührung durchfahrbar ist
 export const NO_INPUT = Object.freeze({ throttle: 0, brake: 0, steer: 0, handbrake: false });
 
 export function createCar(id, pose) {
@@ -23,9 +24,11 @@ function collide(car, world) {
       world.queryObstacles(cx - r, cy - r, cx + r, cy + r, o => {
         if (cx < o.bb[0] - r || cx > o.bb[2] + r || cy < o.bb[1] - r || cy > o.bb[3] + r) return;
         if (o.kind === 'barrier' && car.open && car.open.has(o.bi)) return;      // von jemand anderem geöffnet: durchfahrbar
+        if (o.kind === 'pug' && car.pugT && car.pugT[o.pi] > 0) return;           // PUG-Logo nach Berührung 3 s durchfahrbar
         const d = polyDistance(cx, cy, o.pts, _n);
         if (d >= r) return;
         if (o.kind === 'barrier') car.touched = o.bi;
+        if (o.kind === 'pug') (car.pugT ||= {})[o.pi] = PUG_PASS;   // abprallen, danach 3 s durchfahrbar
         const pen = r - d;
         car.x += _n.nx * pen; car.y += _n.ny * pen;
         const vn = car.vx * _n.nx + car.vy * _n.ny;
@@ -55,6 +58,7 @@ function kidCollide(car, spots, t) {
 
 export function stepCar(car, input, dt, world) {
   const P = PHYS;
+  if (car.pugT) for (const k in car.pugT) if ((car.pugT[k] -= dt) <= 0) delete car.pugT[k];
   car.onRoad = world.onRoad(car.x, car.y);
   // Effekte: Boost (schneller + stärkere Beschleunigung), Betäubung (keine Steuerung, Auto dreht sich, bremst ab)
   const boost = car.boostT > 0; if (boost) car.boostT -= dt;

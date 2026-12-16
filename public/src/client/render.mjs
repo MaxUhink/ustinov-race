@@ -83,11 +83,11 @@ export function createRenderer(canvas, world, course) {
   }
   function drawMineTag(c) {
     const t = performance.now() / 1000, bob = Math.sin(t * 4) * .3;
-    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(-(cam.a || 0)); ctx.translate(0, -7.2 + bob); ctx.scale(1.45, 1.45);
+    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(-(cam.a || 0)); ctx.translate(0, 4.4 + bob); ctx.scale(1.45, 1.45);   // unter dem Auto: verdeckt nichts, was vorne liegt
     ctx.fillStyle = '#ffeb3b'; ctx.strokeStyle = '#000'; ctx.lineWidth = .3; ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.roundRect(-2.1, -2.6, 4.2, 2.1, .6); ctx.moveTo(-.8, -.5); ctx.lineTo(0, .7); ctx.lineTo(.8, -.5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffeb3b'; ctx.fillRect(-.75, -.7, 1.5, .4);
-    ctx.fillStyle = '#000'; ctx.font = 'bold 1.6px system-ui, Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('DU', 0, -1.5);
+    ctx.beginPath(); ctx.roundRect(-2.1, .5, 4.2, 2.1, .6); ctx.moveTo(-.8, .5); ctx.lineTo(0, -.7); ctx.lineTo(.8, .5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffeb3b'; ctx.fillRect(-.75, .3, 1.5, .4);
+    ctx.fillStyle = '#000'; ctx.font = 'bold 1.6px system-ui, Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('DU', 0, 1.55);
     ctx.textBaseline = 'alphabetic'; ctx.restore();
   }
 
@@ -271,15 +271,17 @@ export function createRenderer(canvas, world, course) {
       ctx.restore();
     }
 
-    // PUG-Ringe auf der Strecke (Hindernisse)
+    // PUG-Logos auf der Strecke (Hindernisse, nach Berührung 3 s durchfahrbar)
     for (const pg of course.pugs || []) {
       if (pg.x < vx0 - 5 || pg.x > vx1 + 5 || pg.y < vy0 - 5 || pg.y > vy1 + 5) continue;
+      ctx.globalAlpha = session.me?.pugT?.[pg.i] > 0 ? 0.3 : 1;     // nach Berührung 3 s durchfahrbar: blass
       ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(pg.x + .35, pg.y + .35, pg.r + .2, 0, 7); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(pg.x, pg.y, pg.r + .2, 0, 7); ctx.fill();
       ctx.strokeStyle = '#d32f2f'; ctx.lineWidth = .45; ctx.setLineDash([.9, .6]); ctx.beginPath(); ctx.arc(pg.x, pg.y, pg.r + .55, 0, 7); ctx.stroke(); ctx.setLineDash([]);   // rot-weißer Warnrand
       if (ready(imgRing)) ctx.drawImage(imgRing, pg.x - pg.r, pg.y - pg.r, pg.r * 2, pg.r * 2);
       else { const C = ['#e94e1b', '#2a9fd6', '#f4b400', '#8bb83a', '#b4318e', '#0097a7']; for (let i = 0; i < 6; i++) { ctx.strokeStyle = C[i]; ctx.lineWidth = .5; ctx.beginPath(); ctx.arc(pg.x, pg.y, pg.r * .7, i * 1.047, (i + 1) * 1.047); ctx.stroke(); } }
     }
+    ctx.globalAlpha = 1;
     // Kurvenschilder: Vorwarnschild 45 m vor jeder Kurve (bleibt aufrecht lesbar)
     if (!view) for (const c of course.curves || []) {
       const a = c.adv, x = a.x - a.ty * (a.hw + 2.5), y = a.y + a.tx * (a.hw + 2.5);
@@ -300,8 +302,14 @@ export function createRenderer(canvas, world, course) {
         if (clk > 8) for (const k of kidsAt(sp, clk)) {
           const bob = k.walking ? Math.sin(clk * 9 + k.i) * .12 : 0;
           ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(k.x + .2, k.y + .2, .8, 0, 7); ctx.fill();
-          ctx.fillStyle = KC[k.i % 4]; ctx.beginPath(); ctx.arc(k.x, k.y + bob, .8, 0, 7); ctx.fill();
-          ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.arc(k.x, k.y + bob, .42, 0, 7); ctx.fill();
+          if (k.senior) {   // ältere Menschen: grauer Mantel, weiße Haare, Gehstock
+            ctx.fillStyle = k.i % 2 ? '#7d6e63' : '#8d99ae'; ctx.beginPath(); ctx.arc(k.x, k.y + bob, .95, 0, 7); ctx.fill();
+            ctx.fillStyle = '#f5f5f5'; ctx.beginPath(); ctx.arc(k.x, k.y + bob, .5, 0, 7); ctx.fill();
+            ctx.strokeStyle = '#5d4037'; ctx.lineWidth = .22; ctx.beginPath(); ctx.moveTo(k.x + .9, k.y + bob - .3); ctx.lineTo(k.x + 1.5, k.y + bob + .8); ctx.stroke();
+          } else {
+            ctx.fillStyle = KC[k.i % 4]; ctx.beginPath(); ctx.arc(k.x, k.y + bob, .8, 0, 7); ctx.fill();
+            ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.arc(k.x, k.y + bob, .42, 0, 7); ctx.fill();
+          }
           if (!k.walking) { ctx.save(); ctx.translate(k.x, k.y - 1.6); ctx.rotate(-cam.a); ctx.font = '2.2px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText('⚠️', 0, 0); ctx.restore(); }
         }
       }

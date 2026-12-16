@@ -108,6 +108,8 @@ function onFx(m) {
     else if (m.k === 'bump') { audio.hit(); toast('💥 Rempeln erlaubt – 3 Sekunden!'); }
     else if (m.k === 'mass') { m.mul > 1 ? audio.boost() : audio.dark(); toast(m.mul > 1 ? '⏩ Doppeltes Tempo – Lehrer-Effekt!' : '🐌 Halbes Tempo – Lehrer-Effekt!'); }
     else if (m.k === 'stun') { audio.hit(); toast(`💫 ${m.by} hat dich erwischt!`); }
+    else if (m.k === 'ped') { audio.hit(); toast('🚸 Vorsicht, Fußgänger! Kurz stehen bleiben …'); }
+    else if (m.k === 'pug') { audio.hit(); toast('PUG-Logo berührt – jetzt 3 s durchfahrbar'); }
     else if (m.k === 'eclipse') { audio.dark(); if (m.demo) toast('🌑 So sieht es für die anderen aus!'); const d = $('dark'); d.style.setProperty('--r', Math.round(Math.sqrt(0.25 * innerWidth * innerHeight / Math.PI)) + 'px'); d.classList.remove('hidden'); clearTimeout(d._t); d._t = setTimeout(() => d.classList.add('hidden'), m.d * 1000); }
   }
 }

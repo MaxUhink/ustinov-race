@@ -241,9 +241,9 @@ export function buildCourse(world, cfg = COURSE) {
     if (bad(s1)) continue;
     const p = route.pointAt(s1);
     if (places.spots.some(k => Math.hypot(k.x - p.x, k.y - p.y) < 25) || barriers.some(b => Math.hypot(b.x - p.x, b.y - p.y) < 12)) continue;
-    const r = 1.6, lat = side * Math.max(1.9, p.hw * 0.45), x = p.x - p.ty * lat, y = p.y + p.tx * lat; side = -side;
+    const r = 1.2, lat = side * Math.max(1.7, p.hw * 0.45), x = p.x - p.ty * lat, y = p.y + p.tx * lat; side = -side;
     const pts = []; for (let k = 0; k < 8; k++) pts.push([x + Math.cos(k * Math.PI / 4) * r, y + Math.sin(k * Math.PI / 4) * r]);
-    pugs.push({ i: pugs.length, x, y, r, tx: p.tx, ty: p.ty, s: s1 }); world.addObstacle({ pts, kind: 'pug' });
+    pugs.push({ i: pugs.length, x, y, r, tx: p.tx, ty: p.ty, s: s1 }); world.addObstacle({ pts, kind: 'pug', pi: pugs.length - 1 });
   }
   info.pugs = pugs.length; info.curves = curves.length;
 

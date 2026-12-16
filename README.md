@@ -76,5 +76,6 @@ Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 
 ## Kurvenschilder, PUG-Ringe, Item-Boxen
 
 - Vor jeder Kurve (über ca. 23°) steht 45 m vorher ein Vorwarnschild mit Pfeil am Fahrbahnrand.
-- PUG-Ringe stehen als Hindernisse auf einer Fahrbahnhälfte, abwechselnd links/rechts, Abstand ca. 110 m (wenig: 220 m, viel: 75 m); nicht in Kurven, an Checkpoints oder Zebrastreifen.
+- PUG-Logos stehen als Hindernisse auf einer Fahrbahnhälfte (nach der ersten Berührung 3 s für einen selbst durchfahrbar), abwechselnd links/rechts, Abstand ca. 110 m (wenig: 220 m, viel: 75 m); nicht in Kurven, an Checkpoints oder Zebrastreifen.
 - Item-Blasen haben je Item eine eigene Farbe (⚡ gelb, 🚀 rot, 🌑 lila, 🐏 blau) und ein großes Symbol; Einsammel-Radius 3,6 m.
+- Fußgänger: Schulkinder (Zebrastreifen, Kita, Grundschule) und ältere Menschen (Kirche, Bäcker) queren die Fahrbahn; Berührung = kurz anhalten. Das „DU“-Schild sitzt jetzt unter dem eigenen Auto.

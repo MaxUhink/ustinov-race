@@ -40,7 +40,11 @@ export class NetSession {
     if (r.phase === 'countdown') r.countdown = Math.max(0, this.base.countdown - el); else r.time = this.base.time + el;
     const running = r.phase === 'running';
     this.acc = Math.min(this.acc + frameDt, 0.25);
+    this.world.clock = running ? r.time : 0;      // Orte (Kinder, Zebrastreifen) wirken nur mit laufender Rennuhr
+    const kh = this.me.kidHits || 0, pk = Object.keys(this.me.pugT || {}).length;
     while (this.acc >= this.DT) { stepCar(this.me, running ? input : NO_INPUT, this.DT, this.world); this.acc -= this.DT; }
+    if ((this.me.kidHits || 0) > kh) this.onFx?.({ t: 'fx', k: 'ped' });
+    if (Object.keys(this.me.pugT || {}).length > pk) this.onFx?.({ t: 'fx', k: 'pug' });
     if (this.me.touched !== undefined) {         // Absperrung berührt -> Server öffnet sie 3 s für alle anderen
       const i = this.me.touched; this.me.touched = undefined;
       if (running && !this.me.finished && !this.openSet.has(i) && !(this.touchLock?.[i] > now)) { (this.touchLock ||= {})[i] = now + 3500; this.send({ t: 'bh', i }); }
