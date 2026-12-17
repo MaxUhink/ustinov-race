@@ -1,4 +1,6 @@
 // Canvas-Rendering. Alle Zeichnungen in Weltmeter-Koordinaten (Kamera = Transform).
+import { hopOf } from './session.mjs';
+import { soccerStations, STATION_R } from '../shared/arena.mjs';
 import { CAR, PHYS, ROAD_STYLE, ROAD_WIDTH, DEFAULT_ROAD_WIDTH } from '../shared/config.mjs';
 import { ITEMS } from '../shared/items.mjs';
 import { kidsAt, PLACE_ICON } from '../shared/places.mjs';
@@ -61,6 +63,8 @@ export function createRenderer(canvas, world, course) {
   }
 
   function drawCar(c, color, label, mine, sc = 1, labelPx = 0) {
+    const hp = hopOf(c);                                   // Treffer/Sprung: Auto „hüpft“ (größer, Schatten bleibt am Boden)
+    if (hp) { ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(c.x + .3, c.y + .4, CAR.length * .5 * sc, CAR.width * .55 * sc, c.heading, 0, 7); ctx.fill(); sc *= 1 + Math.sin(Math.PI * hp.f) * (hp.big ? 0.55 : hp.jump ? 0.4 : 0.2); }
     ctx.save(); ctx.translate(c.x, c.y); ctx.scale(sc, sc); ctx.rotate(c.heading + (c.spin || 0));
     const L = CAR.length, W = CAR.width;
     if (c.boostT > 0 || (c.flags & 2)) { const f = 1.6 + Math.random() * 1.2; ctx.fillStyle = 'rgba(255,170,30,.9)'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * .3); ctx.lineTo(-L / 2 - f, 0); ctx.lineTo(-L / 2, W * .3); ctx.fill(); ctx.fillStyle = 'rgba(255,240,150,.95)'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * .15); ctx.lineTo(-L / 2 - f * .55, 0); ctx.lineTo(-L / 2, W * .15); ctx.fill(); }
@@ -111,6 +115,12 @@ export function createRenderer(canvas, world, course) {
         for (let y = -g; y <= g; y += 1.2) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + A.goalD, y); ctx.stroke(); }
         for (let x = x0; x <= x0 + A.goalD; x += 1.2) { ctx.beginPath(); ctx.moveTo(x, -g); ctx.lineTo(x, g); ctx.stroke(); }
         ctx.strokeStyle = '#fff'; ctx.lineWidth = .6; ctx.beginPath(); ctx.moveTo(s * hl, -g); ctx.lineTo(s * hl, g); ctx.stroke();
+      }
+      for (const st of soccerStations(A)) {            // Aufladestationen: Ecken und Mitte der Längsseiten
+        const col = { boost: '#ffc400', rocket: '#e53935', shield: '#1e88e5' }[st.k];
+        ctx.globalAlpha = .4; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(st.x, st.y, STATION_R, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = .5; ctx.setLineDash([2, 1.2]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.save(); ctx.translate(st.x, st.y); ctx.rotate(-cam.a); ctx.font = '8px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText({ boost: '⚡', rocket: '🚀', shield: '🛡️' }[st.k], 0, .5); ctx.restore();
       }
     } else {
       ctx.fillStyle = '#6d7178'; ctx.fillRect(-hl, -hw, A.L, A.W);
@@ -252,6 +262,7 @@ export function createRenderer(canvas, world, course) {
           const w = 64, h = w * imgLogo.naturalHeight / imgLogo.naturalWidth;
           ctx.fillStyle = 'rgba(255,255,255,.86)'; ctx.beginPath(); ctx.roundRect(c[0] - w / 2 - 3, c[1] - h / 2 - 3, w + 6, h + 6, 4); ctx.fill();
           ctx.drawImage(imgLogo, c[0] - w / 2, c[1] - h / 2, w, h);
+          ctx.save(); ctx.translate(c[0], c[1] + h / 2 + 6); ctx.rotate(-(cam.a || 0)); ctx.font = 'bold 6px system-ui, Arial'; ctx.textAlign = 'center'; ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.fillStyle = '#17324d'; ctx.strokeText('PETER-USTINOV-GESAMTSCHULE', 0, 0); ctx.fillText('PETER-USTINOV-GESAMTSCHULE', 0, 0); ctx.restore();
         } else {
           ctx.font = 'bold 3px system-ui, Arial'; ctx.textAlign = 'center'; ctx.lineWidth = .6; ctx.strokeStyle = 'rgba(80,30,0,.9)'; ctx.fillStyle = '#fff';
           const t = world.mainSchool.name || 'Schule'; ctx.strokeText(t, c[0], c[1]); ctx.fillText(t, c[0], c[1]);
@@ -367,6 +378,7 @@ export function createRenderer(canvas, world, course) {
     if (session.boxes) {   // Item-Blasen, Raketen
       const tt = performance.now() / 1000; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const b of session.boxes) {
+        if (b.type === 'catchup' && !session.cu) continue;                          // Katapult sehen nur die Letzten
         const ghost = session.taken.has(b.id) && session.soon?.has(b.id);         // 1 s vor dem Wiedererscheinen blass sichtbar
         if ((session.taken.has(b.id) && !ghost) || b.x < vx0 - 5 || b.x > vx1 + 5 || b.y < vy0 - 5 || b.y > vy1 + 5) continue;
         const ga = ghost ? .35 : 1;

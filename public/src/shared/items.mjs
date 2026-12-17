@@ -9,7 +9,9 @@ export const ITEMS = {
   ram:     { icon: '🐏', name: 'Rammbock', color: '#1e88e5' },
   banana:  { icon: '🍌', name: 'Banane', color: '#f9a825' },
   star:    { icon: '⭐', name: 'Stern', color: '#ffd600' },
-  random:  { icon: '❓', name: 'Überraschung', color: '#00bfa5' }       // nur als Box: beim Einsammeln wird ausgelost
+  random:  { icon: '❓', name: 'Überraschung', color: '#00bfa5' },      // nur als Box: beim Einsammeln wird ausgelost
+  catchup: { icon: '🌠', name: 'Katapult', color: '#7c4dff' },          // nur als Box, nur für die Letzten sichtbar: wirkt sofort (bis ca. Platz 5 vor)
+  hunt:    { icon: '🎯', name: 'Spitzen-Rakete', color: '#ff1744' }      // Rakete gegen den weit enteilten Führenden (3 s Stopp), gibt es für alle anderen
 };
 export const ITEM_KEYS = ['boost', 'rocket', 'eclipse', 'ram', 'banana', 'random'];   // Boxen-Arten (Stern gibt es nur aus der Überraschungsbox)
 export const ITEM = {
@@ -18,8 +20,11 @@ export const ITEM = {
   rocketSpeed: 55, rocketLife: 8, hitRadius: 2.6,
   starTime: 3, starMul: 1.2,                                  // Stern: 3 s immun gegen Rakete, Rammbock, Rempeln, Banane, dazu 20 % schneller
   bananaLife: 45, bananaRadius: 2.0, bananaSpin: 1, bananaArm: 0.8,   // Banane: liegt 45 s, wer drüberfährt dreht sich 1 s (eigene erst nach 0,8 s scharf)
-  preview: 1                                                  // 1 s vor dem Wiedererscheinen ist die Box schon blass zu sehen
+  preview: 1,                                                 // 1 s vor dem Wiedererscheinen ist die Box schon blass zu sehen
+  catchupShare: 0.1, catchupMinTime: 10, catchupBack: 6,      // Katapult: sichtbar/nutzbar für die letzten 10 % (mind. 1 Person), erst nach 10 s Rennzeit; landet 6 m hinter dem Ziel-Auto
+  leaderGap: 0.3, huntStun: 3, huntMinTime: 20, huntRange: 70 // ab 30 % einer Runde Vorsprung auf Platz 2 jagen alle den Führenden (Rakete startet 70 m hinter ihm, 3 s Stopp)
 };
+export const catchupCount = n => (n < 2 ? 0 : Math.max(1, Math.round(n * ITEM.catchupShare)));   // 30 Fahrer: 3 · 10 Fahrer: 1
 
 // Überraschungsbox: hinten im Feld eher Stern/Boost/Rakete, vorne eher Banane (frac 0 = Erster, 1 = Letzter)
 export function rollRandom(frac, r = Math.random()) {
@@ -54,7 +59,10 @@ export function placeBoxes(course, world, level = 'mittel') {
       }
     }
   }
-  if (out.length) { const e = out[Math.floor(out.length / 2)]; e.type = 'eclipse'; }   // genau eine Sonnenfinsternis-Box, immer an derselben Stelle
+  if (out.length) { const e = out[Math.floor(out.length / 2)]; e.type = 'eclipse'; }
+  for (let s = 230; s < L - 90; s += 300) {                 // Katapult-Boxen in der Fahrbahnmitte (nur für die Letzten sichtbar)
+    const p = course.route.pointAt(s); if (free(p.x, p.y)) out.push({ id: out.length, x: p.x, y: p.y, type: 'catchup' });
+  }   // genau eine Sonnenfinsternis-Box, immer an derselben Stelle
   for (const b of course.places?.boxes || []) out.push({ id: out.length, x: b.x, y: b.y, type: b.type, icon: b.icon });   // Bäcker/Kiosk-Boxen
   return out;
 }

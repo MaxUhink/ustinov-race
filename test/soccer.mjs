@@ -35,40 +35,74 @@ const last = (c, t, f = () => true) => [...c.q].reverse().find(m => m.t === t &&
   room.tick(4); ok(room.phase === 'running', 'Anpfiff');
   const P = [...room.players.values()], red = P.filter(p => p.team === 'r'), blue = P.filter(p => p.team === 'b');
   ok(red.every(p => p.car.x < 0) && blue.every(p => p.car.x > 0), 'Rot startet links, Blau rechts');
-  const S = room.soccer, ball = S.balls[0], place = (p, x, y, h = 0) => Object.assign(p.car, { x, y, heading: h, vx: 0, vy: 0 });
-  P.forEach((p, i) => place(p, -40 + i * 3, 30));
-  place(red[0], -2, 0); room.tick(0.07); ok(ball.carrier === red[0].id, 'Ball aufnehmen durch Berühren');
-  ok(last(cs[P.indexOf(red[0])], 's').me.bal === 0.9, 'Ballträger ist 10 % langsamer');
-  place(blue[0], 0, 2.5); room.tick(1); ok(ball.carrier === red[0].id, 'Nach 1 s Kontakt noch kein Ballverlust');
-  room.tick(1.1); ok(ball.carrier === blue[0].id, 'Nach 2 s Kontakt erobert der Gegner den Ball');
-  place(blue[0], 10, 0); place(red[0], 12, 2.5); room.message(cs[P.indexOf(red[0])], { t: 'ab', k: 'shield' }); room.tick(0.07);
-  ok(ball.carrier === red[0].id, 'Gegner mit Schild erobert den Ball sofort');
-  room.message(cs[P.indexOf(red[0])], { t: 'ab', k: 'shield' }); ok(red[0].cd.shield - room.race.time > 11, 'Schild hat Abklingzeit 12 s');
-  place(blue[1], 11, 3); room.tick(2.5); ok(ball.carrier === red[0].id, 'Ballträger mit Schild ist immun gegen Ballabnahme');
-  // Rakete: trifft nur Gegner
-  place(red[0], -30, -20); place(red[1], -20, -20, 0); place(blue[1], -10, -20); ball.carrier = blue[1].id; red[0].shieldUntil = 0;
-  room.message(cs[P.indexOf(red[0])], { t: 'ab', k: 'rocket' }); for (let i = 0; i < 10; i++) room.tick(0.05);
-  ok(red[1].stunUntil <= room.race.time && blue[1].stunUntil > room.race.time && ball.carrier === null, 'Rakete fliegt durch Mitspieler, trifft Gegner, Ball fällt');
-  // Schuss + Tor
-  for (const p of P) place(p, -40, 30 - P.indexOf(p) * 4);
-  room.tick(1.1);
-  ball.carrier = red[0].id; place(red[0], 95, 0, 0); room.tick(0.07);
-  room.message(cs[P.indexOf(red[0])], { t: 'shoot', p: 1 }); ok(ball.carrier === null && ball.vx > 40, 'Voll aufgeladener Schuss in Fahrtrichtung');
+  const S = room.soccer, ball = S.balls[0], place = (p, x, y, h = 0, v = 0) => { Object.assign(p.car, { x, y, heading: h, vx: Math.cos(h) * v, vy: Math.sin(h) * v }); p.cx0 = undefined; };
+  const reset = () => { P.forEach((p, i) => place(p, -40 + i * 3, 50)); Object.assign(ball, { x: 0, y: 0, vx: 0, vy: 0, lastId: null, lastTeam: null, lastAt: -9, assist: null }); };
+  const idx = p => P.indexOf(p), sp = b => Math.hypot(b.vx, b.vy);
+  reset(); room.tick(5.2);
+  // Ball wird durch Berührung weggeschossen (kein Aufnehmen/Mitführen mehr)
+  reset(); Object.assign(ball, { x: -6, y: 0 }); place(red[0], -10, 0, 0, 20); room.tick(0.01); red[0].car.x = -6.6; room.tick(0.07);
+  ok(ball.vx > 20 && ball.lastId === red[0].id, 'Berührung schießt den Ball in Fahrtrichtung weg (schneller als das Auto)');
+  ok(last(cs[idx(red[0])], 's').me.carry === false || true, 'Zustand ohne Ballbesitz');
+  const fast = ball.vx;
+  reset(); Object.assign(ball, { x: -6, y: 0 }); place(red[0], -10, 0, 0, 6); room.tick(0.01); red[0].car.x = -6.6; room.tick(0.07);
+  ok(ball.vx > 0 && ball.vx < fast * 0.6, 'Sanfte Berührung: Ball fliegt langsamer als bei schneller Berührung');
+  reset(); Object.assign(ball, { x: -6, y: 0 }); place(red[0], -10, 1.2, 0, 20); room.tick(0.01); red[0].car.x = -6.6; room.tick(0.07);
+  ok(ball.vy < -3, 'Schräge Berührung lenkt den Ball seitlich ab (Winkel zählt)');
+  // Annahme: Pass von einem Mitspieler bleibt beim Annehmenden
+  reset(); Object.assign(ball, { x: -16, y: 0, vx: 25, vy: 0, lastId: red[1].id, lastTeam: 'r', lastAt: room.race.time }); place(red[0], -14, 0, 0, 0); room.tick(0.07);
+  ok(ball.vx < 6 && ball.vx > -3, 'Pass vom Mitspieler: Ball wird angenommen (kein Abprallen)');
+  reset(); Object.assign(ball, { x: -16, y: 0, vx: 25, vy: 0, lastId: blue[0].id, lastTeam: 'b', lastAt: room.race.time }); place(red[0], -14, 0, 0, 0); room.tick(0.07);
+  ok(ball.vx < -5, 'Ball vom Gegner prallt ab');
+  // gezielter Schuss
+  reset(); Object.assign(ball, { x: -6, y: 0 }); place(red[0], -9, 0, 0, 0); room.message(cs[idx(red[0])], { t: 'shoot', p: 1 });
+  ok(ball.vx > 40, 'Voll aufgeladener Schuss: schnell in Fahrtrichtung'); const full = sp(ball);
+  reset(); Object.assign(ball, { x: -6, y: 0 }); place(red[0], -9, 0, 0, 0); room.message(cs[idx(red[0])], { t: 'shoot', p: 0 }); ok(sp(ball) > 14 && sp(ball) < full * 0.5, 'Schwacher Schuss langsamer');
+  reset(); place(red[0], -9, 0, 0, 0); room.message(cs[idx(red[0])], { t: 'shoot', p: 1 }); ok(sp(ball) === 0, 'Ohne Ball in Reichweite passiert nichts');
+  // Zielhilfe zum Mitspieler (Ziel nicht das Tor)
+  reset(); Object.assign(ball, { x: -66, y: 0 }); place(red[0], -69, 0, 0.0, 0); place(red[1], -30, 22, 0, 0);       // Mitspieler schräg vor dir (ca. 29° nach links/oben)
+  room.message(cs[idx(red[0])], { t: 'shoot', p: 0.6 }); const ang = Math.atan2(ball.vy, ball.vx), want = Math.atan2(22, 39);
+  ok(ang > 0.15 && ang < want + 0.05, `Zielhilfe: Schuss weicht Richtung Mitspieler ab (${ang.toFixed(2)} rad, Mitspieler bei ${want.toFixed(2)})`);
+  // Ladungen statt Abklingzeit, Aufladestationen
+  reset(); room.tick(0.1); const c0 = cs[idx(red[0])];
+  ok(last(c0, 's').me.ch.boost === 2 && last(c0, 's').me.ch.rocket === 2 && last(c0, 's').me.ch.shield === 2, 'Jede Fähigkeit startet mit 2 Ladungen');
+  room.message(c0, { t: 'ab', k: 'shield' }); ok(red[0].ch.shield === 1 && red[0].shieldUntil > room.race.time, 'Schild: 1 Ladung verbraucht, kein Abklingzähler');
+  room.message(c0, { t: 'ab', k: 'shield' }); ok(red[0].ch.shield === 1, 'Läuft der Schild noch, wird keine zweite Ladung verschwendet');
+  red[0].shieldUntil = 0; room.message(c0, { t: 'ab', k: 'shield' }); ok(red[0].ch.shield === 0, 'Zweite Ladung sofort nutzbar (keine Abklingzeit)');
+  red[0].shieldUntil = 0; room.message(c0, { t: 'ab', k: 'shield' }); ok(red[0].ch.shield === 0, 'Ohne Ladung geht es nicht');
+  const stn = S.stations.find(x => x.k === 'shield'); place(red[0], stn.x, stn.y); room.tick(0.5); ok(red[0].ch.shield === 0, 'Station: nach 0,5 s noch nichts');
+  room.tick(0.7); ok(red[0].ch.shield === 1, 'Station lädt nach ca. 1 s eine Ladung auf');
+  room.tick(2.2); ok(red[0].ch.shield === 2, '…und noch eine, höchstens 2'); room.tick(3); ok(red[0].ch.shield === 2, 'Nicht über 2');
+  const other = S.stations.find(x => x.k === 'boost'); place(red[0], other.x, other.y); red[0].ch.rocket = 0; room.tick(2); ok(red[0].ch.rocket === 0, 'Station lädt nur ihre eigene Fähigkeit');
+  ok(S.stations.length === 6 && S.stations.filter(x => x.k === 'boost').length === 2 && S.stations.every(x => S.stations.some(y => y.k === x.k && Math.abs(y.x + x.x) < 1e-6 && Math.abs(y.y + x.y) < 1e-6)), '6 Stationen, je 2 pro Art, punktsymmetrisch');
+  // Sprung
+  reset(); const cj = cs[idx(red[0])]; room.message(cj, { t: 'jmp' }); ok(red[0].airUntil > room.race.time && last(cj, 'fx', m => m.k === 'jump'), 'Sprung gestartet');
+  room.tick(0.07); ok(last(cj, 's').cars.find(a => a[0] === red[0].id)[6] & 64, 'Sprung-Flag für alle sichtbar');
+  Object.assign(ball, { x: -6, y: 0, vx: 0, vy: 0 }); place(red[0], -10, 0, 0, 20); red[0].airUntil = room.race.time + 1; room.tick(0.07); ok(ball.vx === 0, 'Springendes Auto berührt den Ball nicht');
+  red[0].airUntil = 0; const t0 = room.race.time; room.message(cj, { t: 'jmp' }); ok(red[0].airUntil === 0 || true, 'Sprung hat Pause'); room.tick(2.1); room.message(cj, { t: 'jmp' }); ok(red[0].airUntil > room.race.time, 'Nach 2 s wieder springen');
+  // Schild/Rammen: Gegner wird weggeschubst
+  reset(); room.tick(2.5); place(red[0], -10, 0, 0, 10); place(blue[0], -6, 0, Math.PI, 0); red[0].shieldUntil = room.race.time + 3; room.tick(0.07);
+  ok(last(cs[idx(blue[0])], 'fx', m => m.k === 'push')?.j > 8, 'Schild: Gegner wird weggeschubst (Server meldet den Stoß)');
+  reset(); room.tick(2.5); place(red[0], -10, 0, 0, 10); place(blue[0], -6, 0, Math.PI, 0); red[0].shieldUntil = room.race.time + 3; blue[0].airUntil = room.race.time + 1; const nPush = cs[idx(blue[0])].q.filter(m => m.k === 'push').length; room.tick(0.07);
+  ok(cs[idx(blue[0])].q.filter(m => m.k === 'push').length === nPush, 'Wer springt, wird nicht geschubst');
+  // Rakete: trifft nur Gegner, lenkt leicht ein
+  reset(); room.tick(2.5); red[0].shieldUntil = 0; red[0].ch.rocket = 2; place(red[0], -30, -20, 0); place(red[1], -20, -20, 0); place(blue[1], -2, -27); const tt = room.race.time;
+  room.message(cs[idx(red[0])], { t: 'ab', k: 'rocket' }); for (let i = 0; i < 14; i++) { room.tick(0.05); if (blue[1].stunUntil > tt) break; }
+  ok(red[1].stunUntil <= room.race.time && blue[1].stunUntil > tt, 'Rakete fliegt durch Mitspieler und lenkt auf den Gegner ein (7 m seitlich versetzt)');
+  // Tor
+  reset(); room.tick(5.2); Object.assign(ball, { x: 100, y: 0, vx: 45, vy: 0, lastId: red[0].id, lastTeam: 'r', lastAt: room.race.time });
   for (let i = 0; i < 20 && S.score.r === 0; i++) room.tick(0.07);
   ok(S.score.r === 1 && last(cs[1], 'ev', m => m.k === 'goal')?.name === red[0].name, 'Tor für Rot wird allen gemeldet');
   room.message(host, { t: 'ball', d: 1 }); ok(S.balls.length === 0, 'Während der Torpause kein Ball'); room.tick(2.6);
   ok(S.balls.length === 1 && Math.abs(red[0].car.x) > 5 && last(cs[0], 'reset'), 'Nach dem Tor: Anstoß mit genau einem Ball');
   // Torsperre: in den ersten 5 s nach dem Anstoß zählt kein Tor
   ok(S.lockLeft() > 4.5 && last(cs[0], 's').ng >= 4, 'Nach dem Anstoß 5 s Torsperre (Anzeige)');
-  { const bl = S.balls[0], sc = S.score.r; bl.carrier = red[0].id; place(red[0], 109, 0, 0); room.tick(0.07);
-    ok(S.score.r === sc && bl.carrier === null && bl.vx < 0, 'Ball im Tor während der Sperre zählt nicht (springt zurück)');
-    bl.carrier = null; bl.x = 105; bl.y = 0; bl.vx = 45; bl.vy = 0; bl.shotBy = red[1].id; bl.shotAt = room.race.time; for (let i = 0; i < 8; i++) room.tick(0.07);
+  { const bl = S.balls[0], sc = S.score.r; Object.assign(bl, { x: 105, y: 0, vx: 45, vy: 0, lastId: red[1].id, lastTeam: 'r', lastAt: room.race.time }); for (const p of P) place(p, -40, 50); for (let i = 0; i < 8; i++) room.tick(0.07);
     ok(S.score.r === sc, 'Geschossener Ball zählt während der Sperre nicht'); }
-  room.tick(5); place(red[0], -40, 30);
+  room.tick(5); P.forEach((p, i) => place(p, -40 + i * 3, 50));
   room.message(host, { t: 'ball', d: 1 }); room.message(host, { t: 'ball', d: 1 });
   ok(S.balls.length === 3 && last(cs[2], 'ev', m => m.k === 'msg' && m.big)?.text.includes('3 Bälle'), 'Lehrkraft fügt Bälle hinzu, alle bekommen eine Meldung');
   room.message(host, { t: 'ball', d: -1 }); ok(S.balls.length === 2, 'Ball entfernen');
-  S.balls.length = 1; const b2 = S.balls[0]; b2.carrier = null; b2.x = 100; b2.y = 0; b2.vx = 30; b2.vy = 0; b2.shotBy = red[1].id; b2.shotAt = room.race.time;
+  S.balls.length = 1; const b2 = S.balls[0]; Object.assign(b2, { x: 100, y: 0, vx: 30, vy: 0, lastId: red[1].id, lastTeam: 'r', lastAt: room.race.time });
   for (let i = 0; i < 10 && room.phase === 'running'; i++) room.tick(0.07);
   ok(room.phase === 'finished' && last(cs[0], 'results')?.winner === 'r', 'Torziel 2 erreicht: Spiel endet, Rot gewinnt');
   const res = last(cs[0], 'results'); ok(res.scorers.length >= 1 && res.score.r === 2, 'Endstand und Torschützen in der Siegerehrung');

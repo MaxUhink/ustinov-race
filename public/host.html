@@ -17,6 +17,8 @@
   <div class="qrrow"><img id="qr" src="qr.svg" alt="QR-Code zum Spiel"><div><p class="muted">Schüler scannen den QR-Code oder öffnen:</p><div id="link" class="big"></div><p class="muted">Auch während eines Rennens möglich – Nachzügler starten hinten.</p></div></div>
   <div id="setup">
     <h2>Modus</h2><select id="mode"><option value="race">🏁 Rennen</option><option value="soccer">⚽ Fußball im Ustinov-Stadion</option><option value="practice">🏟️ Übungsplatz (gemeinsam frei fahren)</option></select>
+    <div class="row"><div><h2>Tempo der Fahrzeuge</h2><select id="spd"><option value="80">80 % (langsamer, für Jüngere)</option><option value="90">90 %</option><option value="100" selected>100 % (normal)</option><option value="110">110 %</option><option value="120">120 % (schneller, für Geübte)</option></select></div>
+      <div><h2>Autos untereinander</h2><select id="coll"><option value="1" selected>berühren sich (prallen ab)</option><option value="0">fahren durcheinander durch</option></select></div></div>
     <div id="soccerSet" class="hidden">
       <div class="row"><div><h2>Teams</h2><select id="teamMode"><option value="zufall">zufällig einteilen</option><option value="wahl">Kinder wählen selbst</option><option value="lehrer">Lehrkraft teilt ein</option></select></div>
         <div><h2>Spielende</h2><select id="endType"><option value="zeit">nach Spielzeit (Minuten)</option><option value="tore">bei Torzahl</option></select></div>
@@ -114,7 +116,7 @@ function draw() {
   $('totBox').classList.toggle('hidden', !tot.length); $('totN').textContent = m.raceCount || 0;
   $('totList').innerHTML = '<table class="board"><tr><th>#</th><th>Fahrer</th><th>Punkte</th><th>Siege</th><th>Rennen</th></tr>' + tot.map((t, i) => `<tr><td>${i + 1}.</td><td><span class="dot" style="display:inline-block;background:${t.color};vertical-align:middle"></span> ${KINDS[t.kind]?.icon || ''} ${esc(t.name)}</td><td><b>${t.points}</b></td><td>${t.wins}</td><td>${t.races}</td></tr>`).join('') + '</table>';
   if (document.activeElement !== $('grid')) $('grid').checked = !!m.settings.grid;
-  if (inLobby) { $('obst').value = m.settings.obstacles || 'mittel'; $('itm').value = m.settings.items || 'mittel'; }
+  if (inLobby) { $('spd').value = String(m.settings.speed || 100); $('coll').value = m.settings.collide === false ? '0' : '1'; $('obst').value = m.settings.obstacles || 'mittel'; $('itm').value = m.settings.items || 'mittel'; }
   const says = m.players.filter(p => p.say);
   $('sayBox').classList.toggle('hidden', !says.length); $('sayPend').textContent = says.filter(p => !p.sayOk).length;
   $('sayList').innerHTML = says.map(p => `<li><span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}:</b><span class="txt">„${esc(p.say)}“</span>${p.sayOk ? '<span class="okd">✓ frei</span>' : `<span class="pend">wartet</span><button class="btn small" data-sok="${p.id}">✓</button>`}<button class="btn small red" data-sdel="${p.id}" title="Löschen">✕</button></li>`).join('');
@@ -128,9 +130,9 @@ function draw() {
   $('startBtn').disabled = !m.players.length;
   $('startInfo').textContent = m.players.length ? `${m.players.length} Fahrer bereit.` : 'Noch niemand in der Lobby.';
 }
-const sendSetup = () => net.send({ t: 'setup', course: $('course').value, laps: +$('laps').value, grid: $('grid').checked, obstacles: $('obst').value, items: $('itm').value,
+const sendSetup = () => net.send({ t: 'setup', course: $('course').value, laps: +$('laps').value, grid: $('grid').checked, obstacles: $('obst').value, items: $('itm').value, speed: +$('spd').value, collide: $('coll').value === '1',
   mode: $('mode').value, teamRace: $('teamRace').checked, teamMode: $('mode').value === 'soccer' ? $('teamMode').value : $('teamMode2').value, endType: $('endType').value, endValue: +$('endValue').value });
-for (const id of ['mode', 'teamMode', 'teamMode2', 'teamRace', 'endType', 'endValue']) $(id).onchange = sendSetup;
+for (const id of ['spd', 'coll', 'mode', 'teamMode', 'teamMode2', 'teamRace', 'endType', 'endValue']) $(id).onchange = sendSetup;
 $('shuffle').onclick = $('shuffle2').onclick = () => net.send({ t: 'shuffle' });
 document.querySelectorAll('.ballb').forEach(b => b.onclick = () => net.send({ t: 'ball', d: +b.dataset.b }));
 $('obst').onchange = sendSetup; $('itm').onchange = sendSetup; $('sayAll').onclick = () => net.send({ t: 'say', all: true, ok: true });

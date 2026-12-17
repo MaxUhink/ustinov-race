@@ -65,3 +65,7 @@ export const PHYS = {
   latGrip: 16,                             // max. Querbeschleunigung (m/s²): schnelle Kurven gehen nicht mehr mit Vollgas -> vor Ecken bremsen
   restitution: 0.45, wallFriction: 0.985   // Wandreibung nur einmal pro Schritt: an der Wand entlang nicht mehr „klebrig“
 };
+// Tempo-Faktor abseits der Fahrbahn, stetig mit dem Abstand zum Fahrbahnrand (m): Gehweg 100 → 75 %, Grünstreifen bis 6 m → 50 %,
+// danach auf der Wiese langsam weiter bis 20 % (ab ca. 46 m). Man bleibt immer fahrbar, wird aber je weiter weg, desto langsamer.
+export const offroadMul = rd => rd <= 0 ? 1 : rd <= 2.5 ? 1 - 0.25 * rd / 2.5 : rd <= 6 ? 0.75 - 0.25 * (rd - 2.5) / 3.5 : Math.max(0.2, 0.5 - 0.3 * (rd - 6) / 40);
+export const SPEED_LEVELS = [80, 90, 100, 110, 120];   // Tempo der Fahrzeuge in Prozent (Lehrkraft, Lobby)

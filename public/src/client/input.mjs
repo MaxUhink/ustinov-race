@@ -8,7 +8,26 @@
 //   Touch: c-btn  (◀ ▶ + GAS + BREMSE)  ·  c-pad (Pfeilblock wie auf der Tastatur + großer Item-Knopf)
 //          c-wheel (Lenkrad + GAS + BREMSE)  ·  c-finger (Fahrzeug fährt zum Finger, je weiter weg desto schneller)
 //   PC:    c-keys (Pfeiltasten)  ·  c-mouse (fährt zum Mauszeiger; links Gas, rechts Bremse, Mausrad-Klick Item)
-const MAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', ShiftLeft: 'hb', ShiftRight: 'hb' };   // Umschalt = Handbremse (Drift)
+// Alle Aktionen mit Standardtasten. Jede lässt sich in der Lobby umbelegen („Tasten belegen“, gespeichert im Browser).
+export const ACTIONS = [
+  ['up', 'Gas', ['ArrowUp']], ['down', 'Bremse / Rückwärts', ['ArrowDown']], ['left', 'Links lenken', ['ArrowLeft']], ['right', 'Rechts lenken', ['ArrowRight']],
+  ['hb', 'Drift (Handbremse)', ['ShiftLeft', 'ShiftRight']], ['item', 'Item einsetzen', ['Space']], ['respawn', 'Zurück zum Checkpoint', ['KeyR']],
+  ['shoot', 'Fußball: Schuss (halten = stärker)', ['Space']], ['boost', 'Fußball: Boost', ['Digit1']], ['rocket', 'Fußball: Rakete', ['Digit2']],
+  ['shield', 'Fußball: Schild', ['Digit3']], ['jump', 'Fußball: Sprung', ['KeyX']]
+];
+let custom = {}; try { custom = JSON.parse(localStorage.getItem('ur-keys') || '{}') || {}; } catch {}
+const saveKeys = () => { try { localStorage.setItem('ur-keys', JSON.stringify(custom)); } catch {} };
+export const keyOf = id => (custom[id] ? [custom[id]] : ACTIONS.find(a => a[0] === id)[2]);
+export function setKey(id, code) {        // Taste zuweisen; war sie schon vergeben, tauscht die andere Aktion auf die alte Taste (Item und Schuss dürfen sich eine teilen)
+  const old = keyOf(id)[0], twin = { item: 'shoot', shoot: 'item' }[id];
+  for (const [o] of ACTIONS) if (o !== id && o !== twin && keyOf(o).includes(code)) custom[o] = old;
+  custom[id] = code; if (twin && !keyOf(twin).length) custom[twin] = code; saveKeys();
+}
+export function resetKeys() { custom = {}; saveKeys(); }
+const NAMES = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: 'Leertaste', ShiftLeft: 'Umschalt', ShiftRight: 'Umschalt', ControlLeft: 'Strg', ControlRight: 'Strg', AltLeft: 'Alt', AltRight: 'Alt', Enter: 'Enter', Tab: 'Tab', Backspace: '⌫', CapsLock: 'Feststell' };
+export const keyLabel = code => NAMES[code] || code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num ') || '?';
+const lookup = () => { const m = new Map(); for (const [id] of ACTIONS) for (const c of keyOf(id)) { if (!m.has(c)) m.set(c, []); m.get(c).push(id); } return m; };
+const HELD = ['up', 'down', 'left', 'right', 'hb'];
 export const isTouch = () => matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 const has = c => document.body.classList.contains(c);
 const ingame = () => has('ingame') && !has('done');
@@ -19,12 +38,23 @@ export function createInput(onAction) {
   const aim = { on: false, x: 0, y: 0, gas: false, brake: false };          // Maus/Finger
   const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
   addEventListener('keydown', e => {
-    if (typing(e) || !has('ingame')) return;
-    if (MAP[e.code]) { k[MAP[e.code]] = true; e.preventDefault(); }
-    else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) onAction(has('soccer') ? 'shootDown' : 'item'); }
-    else if (has('soccer') && /^Digit[123]$/.test(e.code)) { e.preventDefault(); if (!e.repeat) onAction('ab:' + ['boost', 'rocket', 'shield'][+e.code.slice(5) - 1]); }   // nur im Fußball: 1 Boost, 2 Rakete, 3 Schild
+    if (typing(e) || !has('ingame') || has('layoutedit') || document.body.classList.contains('keylisten')) return;
+    const ids = lookup().get(e.code); if (!ids) return;
+    let used = false;
+    for (const id of ids) {
+      if (HELD.includes(id)) { k[id] = true; used = true; }
+      else if (e.repeat) { used = true; }
+      else if (id === 'item' && !has('soccer')) { onAction('item'); used = true; }
+      else if (id === 'shoot' && has('soccer')) { onAction('shootDown'); used = true; }
+      else if (has('soccer') && ['boost', 'rocket', 'shield'].includes(id)) { onAction('ab:' + id); used = true; }
+      else if (has('soccer') && id === 'jump') { onAction('jump'); used = true; }
+    }
+    if (used) e.preventDefault();
   });
-  addEventListener('keyup', e => { if (MAP[e.code]) { k[MAP[e.code]] = false; e.preventDefault(); } if (e.code === 'Space' && has('soccer')) onAction('shootUp'); });
+  addEventListener('keyup', e => {
+    const ids = lookup().get(e.code); if (!ids) return;
+    for (const id of ids) { if (HELD.includes(id)) { k[id] = false; e.preventDefault(); } if (id === 'shoot' && has('soccer')) onAction('shootUp'); }
+  });
   let wheelTouch = null, aimTouch = null;
   const releaseAll = () => {
     for (const x in k) k[x] = false; for (const x of ['up', 'down', 'left', 'right', 'hb']) t[x] = false; t.wheel = 0;
@@ -36,9 +66,9 @@ export function createInput(onAction) {
 
   // ↺ zurück zum letzten Checkpoint: Knopf für alle (am PC mit der Maus anklicken)
   const res = document.createElement('button'); res.className = 'tbtn tres'; res.textContent = '↺'; res.title = 'Zurück zum letzten Checkpoint';
-  let resAt = 0; const doRes = e => { e.preventDefault(); e.stopPropagation(); const now = performance.now(); if (now - resAt < 600) return; resAt = now; onAction('respawn'); res.blur(); };
+  let resAt = 0; const doRes = e => { if (has('layoutedit')) return; e.preventDefault(); e.stopPropagation(); const now = performance.now(); if (now - resAt < 600) return; resAt = now; onAction('respawn'); res.blur(); };
   res.addEventListener('pointerdown', doRes); res.addEventListener('touchstart', doRes, { passive: false }); res.addEventListener('click', doRes);   // iPad: mehrere Wege, doppelt wird ignoriert
-  addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat && has('ingame') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) doRes(e); });
+  addEventListener('keydown', e => { if (keyOf('respawn').includes(e.code) && !e.repeat && has('ingame') && !has('layoutedit') && !document.body.classList.contains('keylisten') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) doRes(e); });
   document.body.appendChild(res);
 
   // ---- Maus (PC) ----
@@ -56,7 +86,7 @@ export function createInput(onAction) {
   if (isTouch()) {
     document.body.classList.add('touch');
     const mk = (cls, label, key) => {
-      const b = document.createElement('button'); b.className = 'tbtn ' + cls; b.textContent = label; b.dataset.k = key; b.setAttribute('aria-label', key);
+      const b = document.createElement('button'); b.className = 'tbtn ' + cls; b.textContent = label; b.dataset.k = key; b.dataset.lay = cls; b.setAttribute('aria-label', key);
       b.addEventListener('contextmenu', e => e.preventDefault()); document.body.appendChild(b);
     };
     mk('tl', '◀', 'left'); mk('tr', '▶', 'right'); mk('tg', 'GAS', 'up'); mk('tb', 'BREMSE / ZURÜCK', 'down');
@@ -66,7 +96,7 @@ export function createInput(onAction) {
     // Digitales Lenkrad: mit einem Finger drehen, springt beim Loslassen zurück
     const wheel = document.createElement('div'); wheel.id = 'wheel';
     wheel.innerHTML = '<svg viewBox="-100 -100 200 200"><circle r="86" fill="rgba(10,18,28,.5)" stroke="#e8eef5" stroke-width="12"/><circle r="22" fill="#e8eef5"/><path d="M-84 0H-22M84 0H22M0 22V84" stroke="#e8eef5" stroke-width="12" stroke-linecap="round"/><path d="M-12 -86H12" stroke="#ffd54f" stroke-width="16" stroke-linecap="round"/></svg>';
-    wheel.addEventListener('contextmenu', e => e.preventDefault()); document.body.appendChild(wheel);
+    wheel.dataset.lay = 'wheel'; wheel.addEventListener('contextmenu', e => e.preventDefault()); document.body.appendChild(wheel);
     let rot = 0, raf = 0; const LOCK = 75, MAXR = 110;
     const show = () => { wheel.firstChild.style.transform = `rotate(${rot}deg)`; t.wheel = Math.max(-1, Math.min(1, rot / LOCK)); };
     const angOf = tc => { const b = wheel.getBoundingClientRect(); return Math.atan2(tc.clientY - (b.top + b.height / 2), tc.clientX - (b.left + b.width / 2)) * 180 / Math.PI; };
@@ -91,7 +121,7 @@ export function createInput(onAction) {
     };
     const inPanel = e => !!e.target?.closest?.('#podium, #lobby');      // Siegerehrung/Lobby: normal scrollen und tippen
     const start = e => {
-      if (!has('ingame') || inPanel(e)) return;
+      if (!has('ingame') || inPanel(e) || has('layoutedit')) return;
       e.preventDefault();                                       // kein Zoom, kein Scrollen, keine Textmarkierung
       for (const tc of e.changedTouches) {
         const el = at(tc);
@@ -101,7 +131,7 @@ export function createInput(onAction) {
       }
       sync(e);
     };
-    const move = e => { if (has('ingame') && !inPanel(e)) e.preventDefault(); sync(e); };
+    const move = e => { if (has('layoutedit')) return; if (has('ingame') && !inPanel(e)) e.preventDefault(); sync(e); };
     const opt = { passive: false };
     addEventListener('touchstart', start, opt); addEventListener('touchmove', move, opt); addEventListener('touchend', move, opt); addEventListener('touchcancel', move, opt);
     addEventListener('gesturestart', e => e.preventDefault()); addEventListener('gesturechange', e => e.preventDefault());

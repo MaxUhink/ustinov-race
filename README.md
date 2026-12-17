@@ -16,8 +16,9 @@
 - **⚽ Fußball im Ustinov-Stadion** (110 × 68 m, PUG-Logo im Mittelkreis): Team Rot (links) gegen Team Blau (rechts), Fahrzeuge in Teamfarbe.
   - Teams: zufällig · Kinder wählen selbst (danach fest; ein Team höchstens 1 Spieler mehr) · Lehrkraft teilt ein. Die Lehrkraft kann jederzeit umsetzen (🔴/🔵) oder neu mischen. Kinder können einem Spieler aus dem anderen Team einen Tausch anbieten – getauscht wird nur, wenn er zustimmt.
   - Spielende: nach Spielzeit (Minuten) oder bei Torzahl. Unentschieden nach Ablauf → Golden Goal.
-  - Ball: Berühren = Ball nehmen (klebt vor dem Fahrzeug, Ballträger 10 % langsamer). Schuss in Fahrtrichtung, Stärke durch Halten (PC: Leertaste, Maus: Mausrad, Touch: ⚽-Knopf; voll nach 1,2 s). 2 s Kontakt mit dem Ballträger = Ball erobert.
-  - Fähigkeiten (alle haben sie, mit Abklingzeit; PC zusätzlich Tasten 1/2/3): ⚡ Boost 3 s (8 s) · 🚀 Rakete fliegt geradeaus, trifft nur Gegner, 1 s Schleudern, Ballträger verliert den Ball (10 s) · 🛡️ Schild 3 s: Gegner werden weggeschubst, Berühren des Ballträgers erobert sofort den Ball, als Ballträger immun gegen Ballverlust und Raketen (12 s).
+  - Ball: wird nicht mehr mitgeführt, sondern durch Berühren weggekickt (Tempo und Winkel der Berührung bestimmen Weite und Richtung). Pässe von Mitspielern werden „angenommen“ (Ball bleibt beim Auto, zum Weiterdribbeln). Aufgeladener Schuss (PC: Leertaste, Maus: Mausrad, Touch: ⚽-Knopf; voll nach 1,2 s) nur mit Ball in Reichweite, mit leichter Zielhilfe zum Tor bzw. zu einem Mitspieler.
+  - Sprung (🦘, 0,8 s, danach 2 s Pause): über andere Autos hinweg, springende Autos berühren Ball und Gegner nicht.
+  - Fähigkeiten ohne Abklingzeit, aber mit je 2 Ladungen (PC zusätzlich Tasten 1/2/3): ⚡ Boost 3 s · 🚀 zielsuchende Rakete (trifft nur Gegner, 1 s Schleudern) · 🛡️ Schild 3 s (Gegner werden weggeschubst). Aufladestationen (6, punktsymmetrisch: je zwei pro Fähigkeit, Ecken und Seitenmitten) laden die zugehörige Fähigkeit im Stand auf (+1 pro Sekunde).
   - Mitspieler berühren sich nicht, Gegner prallen leicht ab. Lehrkraft: ⚽ + / − Ball (Meldung an alle); nach jedem Tor wieder genau ein Ball.
 - **🏟️ Übungsplatz** – gemeinsam frei fahren, alle Item-Sorten (erscheinen nach 2 s wieder), Pylonen-Slalom und drei Übungsautos als Ziele. Beenden führt direkt zurück zur Lobby. Zusätzlich kann jedes Kind in der Lobby „Solange üben“ wählen (nur im eigenen Browser) – beim Start geht es automatisch ins Spiel.
 
@@ -110,3 +111,11 @@ Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 
 - Handbremse/Drift: Umschalt-Taste bzw. DRIFT-Knopf über dem Item-Knopf.
 - Fußball (Touch): Boost/Rakete/Schild sitzen jetzt über dem Schuss-Knopf beim rechten Daumen.
 - Zuschauer: 36 jubelnde Figuren auf dem Schulgelände neben Start/Ziel.
+
+## Neu: Rennen-Feinschliff
+- Kinder an Überwegen: 2 / 3 (Normal) / 4 je nach Hindernis-Menge, sie laufen zeitlich versetzt los. Banane und Rakete halten 1 s (mit Hüpf-Animation; danach 1 s stärkere Beschleunigung).
+- Banane trifft auch im Vorbeifahren (Strecken- statt Punkttest). Autos sind weich fest (Lehrkraft kann das abschalten); Rammbock/Schild schiebt Gegner serverseitig weg.
+- Wiese: Tempo sinkt stufenlos mit dem Abstand zur Straße (75 % bei 2,5 m, 50 % bei 6 m, mindestens 20 %).
+- Aufhol-Item 🌠 (nur für die letzten ~10 %, mindestens 1 Person): setzt auf etwa Platz 5. Liegt der Führende ≥ 30 % einer Runde vor Platz 2, finden alle anderen 🎯 Spitzen-Rakete (3 s Stopp).
+- Lehrkraft: Fahrzeugtempo 80–120 % und „Autos berühren sich / gehen durch“ in der Lobby.
+- Tasten belegen (PC) bzw. Knöpfe verschieben (Touch) im Steuerungs-Menü; Straßenname oben, Routen-Straßennamen und Schulschild schweben in der Luft (3D).

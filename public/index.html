@@ -105,7 +105,7 @@
   .tcol ul { list-style: none; padding: 0; margin: 6px 0; } .tcol li { padding: 2px 0; font-weight: 700; } .tcol li.me { color: #ffd54f; } .tcol li .btn.small { width: auto; padding: 2px 6px; font-size: 11px; margin: 0 0 0 4px; }
   .item small { display: block; font: 800 11px system-ui; color: #444; margin-top: 2px; }
   .item.off { border-color: #6b7785; box-shadow: none; filter: grayscale(1); opacity: .5; cursor: default; }
-  #toast { position: fixed; z-index: 7; left: 50%; top: 60px; transform: translateX(-50%); background: rgba(10,18,28,.85); color: #fff; font: 800 20px system-ui, Arial; padding: 8px 18px; border-radius: 14px; white-space: nowrap; }
+  #toast { position: fixed; z-index: 7; left: 50%; top: 100px; transform: translateX(-50%); background: rgba(10,18,28,.85); color: #fff; font: 800 20px system-ui, Arial; padding: 8px 18px; border-radius: 14px; white-space: nowrap; }
   #dark { position: fixed; inset: 0; z-index: 26; pointer-events: none; transition: opacity .25s; background: radial-gradient(circle at 50% 64%, rgba(0,0,0,0) 0, rgba(0,0,0,0) var(--r, 25vmax), rgba(0,0,0,.94) calc(var(--r, 25vmax) + 6vmin)); }
   body.norot #dark { background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 0, rgba(0,0,0,0) var(--r, 25vmax), rgba(0,0,0,.94) calc(var(--r, 25vmax) + 6vmin)); }
   .hidden { display: none !important; }
@@ -120,6 +120,38 @@
   #rotHint { display: none; position: fixed; z-index: 8; left: 50%; top: 28%; transform: translateX(-50%); background: rgba(10,18,28,.8); color: #fff; font: 800 15px system-ui, Arial; padding: 6px 12px; border-radius: 12px; pointer-events: none; white-space: nowrap; }
   @media (orientation: portrait) { body.touch.ingame:not(.done) #rotHint { display: block; } }
   @media (max-width: 520px) { #podium .board td, #podium .board th { font-size: 13px; padding: 4px 5px; } #podium .board th:last-child, #podium .board td:last-child { display: none; } }
+  #street { position: fixed; z-index: 4; left: 50%; top: 52px; transform: translateX(-50%); background: rgba(10,18,28,.62); color: #fff; font: 800 20px system-ui, Arial; padding: 3px 16px; border-radius: 14px; pointer-events: none; white-space: nowrap; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
+  body.done #street { display: none; }
+  /* ---- Tasten belegen / verschieben ---- */
+  body:not(.touch) .touchOnly, body.touch .pcOnly { display: none !important; }
+  #keysList .krow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.12); font-weight: 700; }
+  #keysList .krow button { min-width: 120px; padding: 8px 12px; border-radius: 10px; border: 2px solid #ffd54f; background: #fff; color: #111; font: 800 15px system-ui, Arial; cursor: pointer; }
+  #keysList .krow button.listen { background: #ffd54f; animation: blink 0.8s infinite; } @keyframes blink { 50% { opacity: .5; } }
+  #layBar { position: fixed; z-index: 70; left: 50%; top: 8px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; background: rgba(10,18,28,.92); padding: 8px 12px; border-radius: 14px; font-size: 13px; max-width: 96vw; flex-wrap: wrap; justify-content: center; }
+  #layBar .btn { margin: 0; }
+  body.layoutedit [data-lay] { outline: 3px dashed #ffd54f; cursor: grab; }
+  body.layoutedit #center, body.layoutedit #hud { opacity: .35; }
+  /* ---- Pfeilblock: Item links, Drift rechts neben dem Pfeil nach oben (wie die Pfeiltasten) ---- */
+  body.touch.c-pad { --s: min(17vw, 84px); }
+  body.touch.c-pad .item { left: auto; right: calc(14px + 2 * var(--s) + 16px); bottom: calc(14px + var(--s) + 8px); width: var(--s); height: var(--s); border-radius: 14px; border-width: 3px; font-size: 30px; }
+  body.touch.swap.c-pad .item { right: auto; left: 14px; }
+  body.touch.ingame.c-pad:not(.soccer) .th { display: flex; right: 14px; left: auto; bottom: calc(14px + var(--s) + 8px); width: var(--s); height: var(--s); font-size: 13px; }
+  body.touch.swap.ingame.c-pad:not(.soccer) .th { right: auto; left: calc(14px + 2 * var(--s) + 16px); }
+  /* ---- Fußball: Sprung-Knopf, Ladungen ---- */
+  #jumpBtn { display: none; position: fixed; z-index: 6; width: 76px; height: 76px; border-radius: 50%; border: 4px solid #fff; background: rgba(10,18,28,.6); color: #fff; font-size: 28px; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; touch-action: none; padding: 0; }
+  #jumpBtn small { font: 800 11px system-ui, Arial; } #jumpBtn.cool { opacity: .45; }
+  body.soccer.ingame #jumpBtn { display: flex; }
+  body:not(.touch) #jumpBtn { right: 360px; bottom: 14px; }
+  body.touch #jumpBtn { right: calc(14px + min(22vw,110px) + 12px + 80px + 10px); bottom: 14px; }
+  body.touch.swap #jumpBtn { right: auto; left: calc(14px + min(22vw,110px) + 12px + 80px + 10px); }
+  body.touch.c-finger #jumpBtn { right: calc(14px + 80px + 10px); } body.touch.swap.c-finger #jumpBtn { right: auto; left: calc(14px + 80px + 10px); }
+  body.touch.c-pad #shootBtn { left: auto; right: calc(14px + 2 * var(--s) + 16px); bottom: calc(14px + var(--s) + 8px); width: var(--s); height: var(--s); font-size: 24px; }
+  body.touch.swap.c-pad #shootBtn { right: auto; left: 14px; }
+  body.touch.c-pad #jumpBtn { left: auto; right: 14px; bottom: calc(14px + var(--s) + 8px); width: var(--s); height: var(--s); font-size: 24px; }
+  body.touch.swap.c-pad #jumpBtn { right: auto; left: calc(14px + 2 * var(--s) + 16px); }
+  body.touch.c-pad.soccer.ingame #abBar { left: auto; right: 14px; bottom: calc(14px + 2 * var(--s) + 16px); flex-direction: row; transform: none; }
+  body.touch.swap.c-pad.soccer.ingame #abBar { right: auto; left: 14px; flex-direction: row; }
+  .ab .pips { position: absolute; right: 4px; top: 2px; font-size: 11px; letter-spacing: -1px; color: #1b8a2f; } .ab.cool .pips { color: #999; }
 </style>
 </head>
 <body>
@@ -141,7 +173,9 @@
       <li><b>⚡ Boost</b> – 3 s lang deutlich schneller.</li>
       <li><b>🚀 Rakete</b> – fliegt zum nächsten Fahrzeug vor dir und lässt es 1 s schleudern. Ist niemand vor dir, behältst du sie.</li>
       <li><b>🌑 Sonnenfinsternis</b> – alle anderen sehen ½ s lang nichts. Gibt es nur einmal pro Strecke, immer an derselben Stelle.</li>
-      <li><b>🐏 Rammbock</b> – 3 s lang schiebst du andere weg, dich selbst kann niemand wegschieben.</li>
+      <li><b>🐏 Rammbock</b> – 3 s lang schiebst du andere kräftig weg, dich selbst kann niemand wegschieben.</li>
+      <li><b>🍌 Banane</b> – wird hinter dir abgelegt; wer drüberfährt, dreht sich 1 s. <b>⭐ Stern</b> – 3 s unverwundbar und schneller. <b>❓ Überraschung</b> – wer hinten liegt, bekommt eher die guten Items.</li>
+      <li><b>🌠 Katapult</b> – nur die Letzten sehen diese Box: sie setzt dich sofort auf etwa Platz 5. <b>🎯 Spitzen-Rakete</b> – ist jemand weit enteilt, geben alle Boxen diese Rakete: sie stoppt den Führenden 3 s.</li>
       <li><b>🚧 PUG-Absperrung</b> – wer sie berührt, öffnet sie für 3 s für alle anderen.</li>
       <li><b>🐇 Aufholjagd / 🐢 Führungs-Bremse</b> – die Letzten sind etwas schneller, die ersten drei etwas langsamer.</li>
       <li><b>Lehrer-Effekte</b> – ⏩ doppeltes Tempo, 🐌 halbes Tempo, 🚀 Raketen für alle, 💥 Rempeln (alle prallen voneinander ab).</li>
@@ -155,6 +189,7 @@
     <h2>Dein Siegerspruch (optional)</h2><input id="sayIn" type="text" maxlength="40" placeholder="z. B. Hat jemand meine Rücklichter gesehen?" autocomplete="off">
     <p class="muted" style="margin:4px 0 0">Erscheint bei der Siegerehrung, wenn du unter die ersten drei kommst – erst nachdem die Lehrkraft ihn freigegeben hat.</p>
     <h2>Steuerung</h2><select id="ctrl1" class="ctrlsel"></select>
+    <div class="row" style="margin-top:8px"><button class="btn small grey keysBtn pcOnly" style="margin:0">⌨️ Tasten belegen</button><button class="btn small grey layBtn touchOnly" style="margin:0">🧩 Tasten verschieben</button></div>
     <label class="chk swapRow"><input type="checkbox" id="swap"> Seiten tauschen (Lenken rechts, Gas/Bremse/Item links)</label>
     <label class="chk"><input type="checkbox" id="rot1" checked> Karte dreht sich mit dem Fahrzeug</label>
     <button id="joinBtn" class="btn" disabled>Verbinde …</button>
@@ -171,20 +206,26 @@
     <div id="kinds2" class="kinds" style="margin-top:10px"></div>
     <h2>Dein Siegerspruch</h2><input id="sayIn2" type="text" maxlength="40" placeholder="optional, wird von der Lehrkraft freigegeben" autocomplete="off">
     <h2>Steuerung</h2><select id="ctrl2" class="ctrlsel"></select>
+    <div class="row" style="margin-top:8px"><button class="btn small grey keysBtn pcOnly" style="margin:0">⌨️ Tasten belegen</button><button class="btn small grey layBtn touchOnly" style="margin:0">🧩 Tasten verschieben</button></div>
     <label class="chk swapRow"><input type="checkbox" id="swap2"> Seiten tauschen (Lenken rechts, Gas/Bremse/Item links)</label>
     <label class="chk"><input type="checkbox" id="rot2" checked> Karte dreht sich mit dem Fahrzeug</label>
     <h2>In der Lobby (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>
     <p class="muted" style="margin-top:14px">PC: Pfeiltasten (↓ = Bremse, danach rückwärts) und Leertaste für das Item – oder Maus. ↺ oben rechts: zurück zum letzten Checkpoint.</p>
   </div>
 </div></div>
+<div id="keysPanel" class="panel hidden" style="z-index:60;background:rgba(10,18,28,.9)"><div class="card" style="max-height:92vh;overflow:auto">
+  <h1>⌨️ Tasten belegen</h1><p class="muted">Auf eine Aktion tippen, dann die neue Taste drücken. Esc bricht ab. Deine Wahl wird in diesem Browser gespeichert.</p>
+  <div id="keysList"></div><div class="row" style="margin-top:10px"><button id="keysReset" class="btn grey small" style="margin:0">Standard</button><button id="keysDone" class="btn small" style="margin:0">Fertig</button></div></div></div>
 <div id="podium" class="panel hidden"></div>
 <button id="snd" class="sndbtn" style="position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:25;font-size:22px;padding:4px 10px;border-radius:12px;border:0;background:rgba(0,0,0,.55);color:#fff;cursor:pointer">🔊</button>
 <div id="board" class="hidden"></div>
-<button id="itemBtn" class="item off" aria-label="Item einsetzen"><span id="itemIcon">·</span><small>Leertaste</small></button>
+<button id="itemBtn" data-lay="item" class="item off" aria-label="Item einsetzen"><span id="itemIcon">·</span><small>Leertaste</small></button>
+<div id="street" class="hidden"></div>
 <div id="toast" class="hidden"></div>
 <div id="bigmsg" class="hidden"></div>
-<div id="abBar"></div>
-<button id="shootBtn" aria-label="Schuss (gedrückt halten)"><span>⚽</span><small>Schuss<br>halten</small></button>
+<div id="abBar" data-lay="ab"></div>
+<button id="shootBtn" data-lay="shoot" aria-label="Schuss (gedrückt halten)"><span>⚽</span><small>Schuss<br>halten</small></button>
+<button id="jumpBtn" data-lay="jump" aria-label="Sprung"><span>🦘</span><small>Sprung</small></button>
 <button id="sbBack" class="btn small grey hidden">← Zurück zur Lobby</button>
 <div id="swapBox" class="hidden"><p></p><button id="swapYes" class="btn small">Ja, tauschen</button> <button id="swapNo" class="btn small grey">Nein</button></div>
 <div id="rotHint">📱 Handy quer halten – dann siehst du mehr</div>

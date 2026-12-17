@@ -227,7 +227,7 @@ export function buildCourse(world, cfg = COURSE) {
   };
 
   // Orte (Zebrastreifen, Schulen, Bäcker …) mit Spezialeffekten
-  const places = buildPlaces(world.map, route);
+  const places = buildPlaces(world.map, route, lvl);
   world.zones = places.zones; world.kids = places.spots;
   info.places = { kreuzungen: places.spots.length, boxen: places.boxes.length, marken: places.marks.length };
 

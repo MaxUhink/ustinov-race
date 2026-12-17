@@ -1,6 +1,6 @@
 // Spiel-Simulation: Arcade-Fahrphysik, Kollisionen, Rundenlogik.
 // Deterministisch bei gleichem Input + dt. Der Client fährt damit sein eigenes Auto; Server und Client zählen Runden mit Race._progress.
-import { PHYS, CAR } from './config.mjs';
+import { PHYS, CAR, offroadMul } from './config.mjs';
 import { polyDistance, segIntersect } from './geometry.mjs';
 import { kidsAt, KID } from './places.mjs';
 
@@ -51,7 +51,7 @@ function kidCollide(car, spots, t) {
     for (const k of kidsAt(s, t)) {
       if (!k.walking) continue;
       for (const off of CAR.circleOffsets) if (Math.hypot(car.x + fx * off - k.x, car.y + fy * off - k.y) < lim) {
-        car.stunT = KID.stun; car.vx *= 0.25; car.vy *= 0.25; car.kidHits = (car.kidHits || 0) + 1; return;
+        car.stunT = car.stunD = KID.stun; car.stunK = 'kid'; car.vx *= 0.25; car.vy *= 0.25; car.kidHits = (car.kidHits || 0) + 1; return;
       }
     }
   }
@@ -60,24 +60,26 @@ function kidCollide(car, spots, t) {
 export function stepCar(car, input, dt, world) {
   const P = PHYS;
   if (car.pugT) for (const k in car.pugT) if ((car.pugT[k] -= dt) <= 0) delete car.pugT[k];
-  const rd = world.roadDist ? world.roadDist(car.x, car.y) : (world.onRoad(car.x, car.y) ? 0 : 99);
+  const rd = world.roadDist ? world.roadDist(car.x, car.y, 60) : (world.onRoad(car.x, car.y) ? 0 : 99);
   car.onRoad = rd <= 0; car.surf = rd <= 0 ? 0 : rd <= P.sidewalk ? 1 : rd <= P.verge ? 2 : 3;   // 0 Straße, 1 Gehweg, 2 Grünstreifen, 3 Wiese
+  car.offMul = offroadMul(rd);                          // stufenlos: je weiter von der Straße weg, desto langsamer (mind. 20 %)
   // Effekte: Boost (schneller + stärkere Beschleunigung), Betäubung (keine Steuerung, Auto dreht sich, bremst ab)
   const boost = car.boostT > 0; if (boost) car.boostT -= dt;
   const star = car.starT > 0; if (star) car.starT -= dt;           // Stern: 20 % schneller (Immunität regeln Server/Sitzung)
   const stunned = car.stunT > 0;
-  if (stunned) { car.stunT -= dt; car.spin = (car.spin || 0) + 14 * dt; input = NO_INPUT; car.vx -= car.vx * 2.2 * dt; car.vy -= car.vy * 2.2 * dt; } else car.spin = 0;
+  if (stunned) { car.stunT -= dt; car.spin = (car.spin || 0) + 14 * dt; input = NO_INPUT; car.vx -= car.vx * 3 * dt; car.vy -= car.vy * 3 * dt; car.recT = 1; } else { car.spin = 0; if (car.recT > 0) car.recT -= dt; }   // danach 1 s lang kräftig anfahren (damit die Pause wirklich nur ca. 1 s kostet)
+  if (car.airT > 0) car.airT -= dt;
   const mul = (car.mulT > 0 ? (car.mulT -= dt, car.mul || 1) : 1) * (car.bal || 1);   // Lehrer-Effekt × Ausgleich (Letzte schneller, Erste langsamer)      // Lehrer-Effekt: Tempo ×2 / ×0,5
   const clk = world.clock || 0, placesOn = clk > KID.startAfter;     // Orte wirken erst nach der Startphase
   let zone = 1; if (placesOn && world.zones) for (const z of world.zones) if (Math.hypot(car.x - z.x, car.y - z.y) < z.r) { zone = KID.zoneMul; break; }   // Zebrastreifen: automatisch langsamer
-  const base = [P.maxSpeed, P.maxSpeed * P.sidewalkMul, P.maxSpeed * P.vergeMul, P.maxSpeedGrass][car.surf];
-  const maxv = base * (boost ? 1.45 : 1) * (star ? 1.2 : 1) * mul * zone;
+  const sp = car.sp || 1;                                  // Fahrzeugtempo der Lehrkraft (0,8 … 1,2)
+  const maxv = P.maxSpeed * sp * car.offMul * (boost ? 1.45 : 1) * (star ? 1.2 : 1) * mul * zone;
   let fx = Math.cos(car.heading), fy = Math.sin(car.heading);
   let vf = car.vx * fx + car.vy * fy, vl = -car.vx * fy + car.vy * fx;
 
   if (input.throttle > 0) {
     if (vf < -0.5) vf += P.brake * dt;
-    else if (vf < maxv) vf += P.accel * (boost ? 2.6 : 1) * Math.max(mul, 1) * input.throttle * (1 - Math.max(vf, 0) / maxv) * dt;
+    else if (vf < maxv) vf += P.accel * sp * (boost ? 2.6 : 1) * (car.recT > 0 ? 2.2 : 1) * Math.max(mul, 1) * input.throttle * (1 - Math.max(vf, 0) / maxv) * dt;
   } else if (input.brake > 0) {
     if (vf > 0.5) vf -= P.brake * input.brake * dt; else vf = Math.max(vf - P.reverseAccel * dt, -P.maxReverse);
   } else {

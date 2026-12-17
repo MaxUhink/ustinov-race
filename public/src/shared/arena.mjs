@@ -74,6 +74,14 @@ export function soccerFormation(nr, nb, rnd = Math.random) {
   return { r: fill(team(nr, -1), nr, -1), b: fill(team(nb, 1), nb, 1) };
 }
 
+// Aufladestationen im Stadion (Fußball): Ecken und Mitte der Längsseiten, punktsymmetrisch angeordnet (für beide Teams gleich fair).
+// Wer in einer Station steht, lädt die jeweilige Fähigkeit wieder auf (je 1 Ladung pro Sekunde, höchstens 2).
+export const STATION_R = 7.5, MAX_CHARGES = 2;
+export function soccerStations(A = ARENA.soccer) {
+  const x = A.L / 2 - 10, y = A.W / 2 - 10;
+  return [{ x: -x, y: -y, k: 'boost' }, { x, y, k: 'boost' }, { x, y: -y, k: 'rocket' }, { x: -x, y, k: 'rocket' }, { x: 0, y: -y, k: 'shield' }, { x: 0, y, k: 'shield' }];
+}
+
 // Item-Blasen auf dem Übungsplatz: ein Raster, alle Sorten
 export function arenaBoxes(kinds) {
   const out = []; let k = 0;

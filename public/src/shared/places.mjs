@@ -8,11 +8,12 @@
 import { project } from './osm.mjs';
 
 export const PLACE_ICON = { baecker: '🥐', kiosk: '🍬', grundschule: '🏫', kindergarten: '🧸', kirche: '⛪', haltestelle: '🚏', zebrastreifen: '🦓' };
-export const KID = { r: 1.1, cycle: 14, wait: 2, walk: 5, stun: 1.0, startAfter: 8, zoneR: 10, zoneMul: 0.5 };
+export const KID = { r: 1.1, cycle: 14, wait: 2, walk: 5, stun: 1.0, startAfter: 8, zoneR: 10, zoneMul: 0.5, stagger: 0.7, along: 3.4 };
+export const KID_COUNT = { wenig: 2, mittel: 3, viel: 4 };   // Kinder pro Überweg je nach Hindernis-Menge (Lehrkraft); Normalwert 3
 const PRIO = { zebrastreifen: 0, grundschule: 1, kindergarten: 2, kirche: 3, baecker: 4 };   // Kirche/Bäcker: ältere Menschen queren
 const MAX_DIST = 26, NEAR_MARK = 45, MIN_SPOT_GAP = 35;
 
-export function buildPlaces(map, route) {
+export function buildPlaces(map, route, level = 'mittel') {
   const out = { spots: [], boxes: [], zones: [], marks: [] };
   const list = Array.isArray(map?.places) ? map.places : [];
   if (!list.length || !route) return out;
@@ -28,7 +29,7 @@ export function buildPlaces(map, route) {
     const q = p.near.q, senior = p.typ === 'kirche' || p.typ === 'baecker';
     if (out.spots.some(s => Math.hypot(s.x - q.x, s.y - q.y) < MIN_SPOT_GAP)) continue;
     const edge = q.s < 90 || q.s > L - 90;                       // am Start/Ziel: erste Querung erst nach der Anfangsphase
-    out.spots.push({ typ: p.typ, name: p.name, x: q.x, y: q.y, tx: q.tx, ty: q.ty, hw: q.hw, n: p.typ === 'zebrastreifen' ? 3 : senior ? 2 : 4, phase: edge ? 5 : 5 + (k % 3) * 4.7, zebra: p.typ === 'zebrastreifen', ...(senior ? { senior: true, walk: 9 } : {}) });
+    out.spots.push({ typ: p.typ, name: p.name, x: q.x, y: q.y, tx: q.tx, ty: q.ty, hw: q.hw, n: senior ? 2 : (KID_COUNT[level] || 3), phase: edge ? 5 : 5 + (k % 3) * 4.7, zebra: p.typ === 'zebrastreifen', ...(senior ? { senior: true, walk: 9 } : {}) });
     if (p.typ === 'zebrastreifen') out.zones.push({ x: q.x, y: q.y, r: KID.zoneR });
     k++;
   }
@@ -44,14 +45,15 @@ export function buildPlaces(map, route) {
 }
 
 // Positionen der Kinder an einem Übergang zur Zeit t. walking = läuft über die Fahrbahn (Hindernis), sonst wartet am Rand.
+// Die Kinder starten nacheinander (je 0,7 s versetzt) und stehen ein Stück auseinander – kein geschlossener Block.
 export function kidsAt(s, t) {
   const u = (((t + s.phase) % KID.cycle) + KID.cycle) % KID.cycle;
-  const walk = s.walk || KID.walk;
-  if (u >= KID.wait + walk) return [];
-  const walking = u >= KID.wait, frac = walking ? (u - KID.wait) / walk : 0;
-  const edge = s.hw + 2.2, lat = -edge + 2 * edge * frac, out = [];
+  const walk = s.walk || KID.walk, edge = s.hw + 2.2, out = [];
   for (let i = 0; i < s.n; i++) {
-    const along = (i - (s.n - 1) / 2) * 1.7 + (i % 2 ? 0.4 : 0);
+    const w0 = KID.wait + i * KID.stagger * (s.senior ? 1.2 : 1);      // wann das i-te Kind losläuft
+    if (u >= w0 + walk) continue;                                       // ist drüben angekommen und weg
+    const walking = u >= w0, frac = walking ? (u - w0) / walk : 0, lat = -edge + 2 * edge * frac;
+    const along = (i - (s.n - 1) / 2) * KID.along + (i % 2 ? 0.8 : -0.4);
     out.push({ x: s.x + s.tx * along - s.ty * lat, y: s.y + s.ty * along + s.tx * lat, walking, i, senior: !!s.senior });
   }
   return out;

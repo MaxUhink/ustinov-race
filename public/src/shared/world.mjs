@@ -10,10 +10,10 @@ export function buildWorld(map) {
     map, synthetic: !!map.meta?.synthetic,
     roads: [], decorRoads: [], shortcuts: [], buildings: [], schools: [], pitches: [], labels: [],
     obstacles: [], bounds: null,
-    onRoad, roadDist, addObstacle, queryObstacles, addShortcut
+    onRoad, roadDist, addObstacle, queryObstacles, addShortcut, streetAt
   };
 
-  const segGrid = new Grid(25), segs = [];
+  const segGrid = new Grid(25), segs = [], segNames = [];
   const obstGrid = new Grid(25);
   let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
   const grow = pts => { for (const p of pts) { if (p[0] < minx) minx = p[0]; if (p[0] > maxx) maxx = p[0]; if (p[1] < miny) miny = p[1]; if (p[1] > maxy) maxy = p[1]; } };
@@ -26,7 +26,7 @@ export function buildWorld(map) {
       world.roads.push(road);
       for (let i = 0; i < w.pts.length - 1; i++) {
         const a = w.pts[i], b = w.pts[i + 1], id = segs.length, hw = road.hw;
-        segs.push([a[0], a[1], b[0], b[1], hw]);
+        segs.push([a[0], a[1], b[0], b[1], hw]); segNames[id] = road.name || '';
         segGrid.insert(id, Math.min(a[0], b[0]) - hw, Math.min(a[1], b[1]) - hw, Math.max(a[0], b[0]) + hw, Math.max(a[1], b[1]) + hw);
       }
     } else if (w.type === 'building') {
@@ -55,10 +55,20 @@ export function buildWorld(map) {
     return hit;
   }
   // Abstand zum nächsten Fahrbahnrand (≤ 0: auf der Fahrbahn), höchstens bis 8 m gesucht
-  function roadDist(x, y) {
+  function roadDist(x, y, max = 8) {
     let best = 8;
     segGrid.query(x - 8, y - 8, x + 8, y + 8, id => { const s = segs[id], d = distPointSeg(x, y, s[0], s[1], s[2], s[3], null) - s[4]; if (d < best) best = d; });
+    if (best >= 8 && max > 8) {              // weit weg von jeder Straße: größeren Umkreis absuchen (für die stufenlose Verlangsamung auf der Wiese)
+      best = max;
+      segGrid.query(x - max, y - max, x + max, y + max, id => { const s = segs[id], d = distPointSeg(x, y, s[0], s[1], s[2], s[3], null) - s[4]; if (d < best) best = d; });
+    }
     return best;
+  }
+  // Name der Straße, auf/neben der man gerade fährt (nächstgelegene benannte Fahrbahn, höchstens 12 m vom Rand entfernt), sonst ''
+  function streetAt(x, y) {
+    let best = 12, name = '';
+    segGrid.query(x - 14, y - 14, x + 14, y + 14, id => { const sg = segs[id]; if (!segNames[id]) return; const d = distPointSeg(x, y, sg[0], sg[1], sg[2], sg[3], null) - sg[4]; if (d < best) { best = d; name = segNames[id]; } });
+    return name;
   }
   function addObstacle(o) {
     o.bb = bbox(o.pts); const id = world.obstacles.length; world.obstacles.push(o);

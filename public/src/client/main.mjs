@@ -3,7 +3,8 @@ import { buildCourse } from '../shared/course.mjs';
 import { courseConfig } from '../shared/config.mjs';
 import { LocalSession, NetSession, PracticeSession } from './session.mjs';
 import { buildArena } from '../shared/arena.mjs';
-import { createInput, aimToInput, isTouch } from './input.mjs';
+import { createInput, aimToInput, isTouch, ACTIONS, keyOf, setKey, resetKeys, keyLabel } from './input.mjs';
+import { applyLayout, startEdit, stopEdit } from './layout.mjs';
 import { createRenderer } from './render.mjs';
 import { createMinimap } from './minimap.mjs';
 import { loadMap } from './mapsource.mjs';
@@ -35,6 +36,7 @@ async function boot() {
   state.readInput = createInput(a => {         // Tastatur: nur Pfeiltasten + Leertaste (Item); ↺-Knopf für Zurücksetzen
     if (a === 'respawn') { if (state.session?.respawn) { state.session.respawn(); toast('↺ Zurück zum letzten Checkpoint'); } }
     if (a === 'item') state.session?.useItem?.();
+    if (a === 'jump') jump();
     if (a === 'shootDown') shootDown(); if (a === 'shootUp') shootUp();
     if (a.startsWith?.('ab:')) ability(a.slice(3));
   });
@@ -50,17 +52,21 @@ function shootUp() {
   if (!shootAt) return; const p = Math.min(1, (performance.now() - shootAt) / 1200); shootAt = 0;
   if (state.session?.mode === 'soccer') state.session.send({ t: 'shoot', p: +p.toFixed(2) });
 }
-function ability(k) { const s = state.session; if (s?.mode === 'soccer' && !(s.cd?.[k] > 0)) s.send({ t: 'ab', k }); }
+function ability(k) { const s = state.session; if (s?.mode === 'soccer' && (s.ch?.[k] ?? 2) > 0) s.send({ t: 'ab', k }); }
+let jumpLock = 0;
+function jump() { const s = state.session; if (s?.mode === 'soccer' && performance.now() > jumpLock) { jumpLock = performance.now() + 600; s.send({ t: 'jmp' }); } }
 const ABIL_UI = [['boost', '⚡', 'Boost'], ['rocket', '🚀', 'Rakete'], ['shield', '🛡️', 'Schild']];
 function setupSoccerUi() {
-  const bar = $('abBar'); bar.innerHTML = ABIL_UI.map(([k, ic, n], i) => `<button class="ab" data-ab="${k}" title="${n} (Taste ${i + 1})"><span>${ic}</span><small><b class="key">${i + 1} </b>${n}</small><i></i></button>`).join('');
+  const bar = $('abBar'); bar.innerHTML = ABIL_UI.map(([k, ic, n]) => `<button class="ab" data-ab="${k}" title="${n}"><span>${ic}</span><small><b class="key"></b>${n}</small><span class="pips"></span></button>`).join('');
+  const jb = $('jumpBtn'); jb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); jump(); });
   bar.querySelectorAll('.ab').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ability(b.dataset.ab); }));
   const sb = $('shootBtn');
   sb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); shootDown(); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) sb.addEventListener(ev, () => shootUp());
 }
 function updateSoccerUi(s) {
-  for (const b of document.querySelectorAll('#abBar .ab')) { const c = s.cd?.[b.dataset.ab] || 0; b.classList.toggle('cool', c > 0); setText(b.querySelector('i'), c > 0 ? String(Math.ceil(c)) : ''); }
+  for (const b of document.querySelectorAll('#abBar .ab')) { const c = s.ch?.[b.dataset.ab] ?? 2; b.classList.toggle('cool', c <= 0); setText(b.querySelector('.pips'), c > 0 ? '●'.repeat(c) : '0'); setText(b.querySelector('.key'), keyLabel(keyOf(b.dataset.ab)[0]) + ' '); }
+  $('jumpBtn').classList.toggle('cool', !!s.me.airT && s.me.airT > 0);
   const p = shootAt ? Math.min(1, (performance.now() - shootAt) / 1200) : 0;
   { const sb = $('shootBtn'), pv = p.toFixed(2); if (sb._p !== pv) { sb._p = pv; sb.style.setProperty('--p', pv); } } $('shootBtn').classList.toggle('has', !!s.carry);
 }
@@ -69,16 +75,18 @@ function bigMsg(html, ms = 2600) { const e = $('bigmsg'); e.innerHTML = html; e.
 // ---- Steuerungsart (Lobby) ----
 const CTRL = {
   touch: [['btn', 'Tasten: ◀ ▶ + Gas/Bremse'], ['pad', 'Pfeilblock wie Tastatur + großer Item-Knopf'], ['wheel', 'Lenkrad + Gas/Bremse'], ['finger', 'Finger: Fahrzeug fährt zum Finger']],
-  pc: [['keys', 'Pfeiltasten (Leertaste = Item)'], ['mouse', 'Maus: fährt zum Zeiger · links Gas · rechts Bremse · Mausrad-Klick Item']]
+  pc: [['keys', 'Tastatur (Pfeiltasten, Leertaste = Item – frei belegbar)'], ['mouse', 'Maus: fährt zum Zeiger · links Gas · rechts Bremse · Mausrad-Klick Item']]
 };
 function setupControls() {
   const kind = isTouch() ? 'touch' : 'pc', list = CTRL[kind], key = 'ur-ctrl-' + kind;
   let cur = localStorage.getItem(key); if (!list.some(([v]) => v === cur)) cur = list[0][0];
-  const apply = v => { for (const [x] of [...CTRL.touch, ...CTRL.pc]) document.body.classList.remove('c-' + x); document.body.classList.add('c-' + v); cur = v; localStorage.setItem(key, v); for (const id of ['ctrl1', 'ctrl2']) $(id).value = v; };
+  const apply = v => { for (const [x] of [...CTRL.touch, ...CTRL.pc]) document.body.classList.remove('c-' + x); document.body.classList.add('c-' + v); cur = v; localStorage.setItem(key, v); for (const id of ['ctrl1', 'ctrl2']) $(id).value = v; applyLayout(); };
   for (const id of ['ctrl1', 'ctrl2']) { $(id).innerHTML = list.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); $(id).onchange = e => apply(e.target.value); }
   apply(cur);
   for (const el of document.querySelectorAll('.swapRow')) el.classList.toggle('hidden', kind !== 'touch');
-  $('help').innerHTML = kind === 'touch' ? '' : '↑ Gas · ↓ Bremse/Rückwärts · ← → Lenken · Leertaste Item · Umschalt Drift · R zurück zum Checkpoint';
+  const L = id => keyLabel(keyOf(id)[0]);
+  const helpTxt = () => ($('help').innerHTML = kind === 'touch' ? '' : `${L('up')} Gas · ${L('down')} Bremse/Rückwärts · ${L('left')} ${L('right')} Lenken · ${L('item')} Item · ${L('hb')} Drift · ${L('respawn')} zurück zum Checkpoint`);
+  helpTxt(); window.__helpTxt = helpTxt;
 }
 function toggleSound() { const m = audio.toggle(); $('snd').textContent = m ? '🔇' : '🔊'; }
 $('snd').textContent = audio.muted ? '🔇' : '🔊'; $('snd').onclick = e => { toggleSound(); e.currentTarget.blur(); };   // blur: sonst löst die Leertaste den Knopf aus
@@ -94,7 +102,7 @@ let toastT = null;
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.add('hidden'), 2200); }
 function onFx(m) {
   if (m.t === 'ev') {
-    if (m.k === 'pick') { audio.pick(); toast(`${m.surprise ? '❓ Überraschung: ' : ''}${ITEMS[m.item].icon} ${ITEMS[m.item].name}  –  ${document.body.classList.contains('touch') ? 'Knopf drücken' : document.body.classList.contains('c-mouse') ? 'Mausrad klicken' : 'Leertaste drücken'}`); }
+    if (m.k === 'pick') { audio.pick(); toast(`${m.surprise ? '❓ Überraschung: ' : ''}${ITEMS[m.item].icon} ${ITEMS[m.item].name}  –  ${document.body.classList.contains('touch') ? 'Knopf drücken' : document.body.classList.contains('c-mouse') ? 'Mausrad klicken' : keyLabel(keyOf('item')[0]) + ' drücken'}`); }
     else if (m.k === 'notarget') toast('🚀 Niemand vor dir!');
     else if (m.k === 'rammed') { audio.hit(); toast(m.soccer ? `🛡️ ${m.by} hat dich weggeschubst!` : `🐏 ${m.by} hat dich weggerammt!`); }
     else if (m.k === 'msg') { if (m.big) { audio.reveal(); bigMsg(m.text, 3500); } else toast(m.text); }
@@ -104,6 +112,7 @@ function onFx(m) {
     else if (m.k === 'ramHit') { audio.hit(); toast(`🐏 ${m.who} weggerammt!`); }
     else if (m.k === 'blocked') toast('⭐ Rakete abgeprallt – der Stern schützt dich!');
     else if (m.k === 'blockedBy') toast(`⭐ ${m.who} hat einen Stern – Rakete wirkungslos!`);
+    else if (m.k === 'jump') { }
   } else if (m.t === 'fx') {
     if (m.k === 'boost') { audio.boost(); toast('⚡ Boost!'); }
     else if (m.k === 'ram') { audio.boost(); toast('🐏 Rammbock – 3 s lang alle wegschieben!'); }
@@ -112,6 +121,7 @@ function onFx(m) {
     else if (m.k === 'mass') { m.mul > 1 ? audio.boost() : audio.dark(); toast(m.mul > 1 ? '⏩ Doppeltes Tempo – Lehrer-Effekt!' : '🐌 Halbes Tempo – Lehrer-Effekt!'); }
     else if (m.k === 'stun') { audio.hit(); toast(m.banana ? `🍌 Ausgerutscht – Banane von ${m.by}!` : `💫 ${m.by} hat dich erwischt!`); }
     else if (m.k === 'star') { audio.boost(); toast('⭐ Stern – 3 s unverwundbar und schneller!'); }
+    else if (m.k === 'jump') { audio.boost(); toast('🦘 Sprung!'); }
     else if (m.k === 'ped') { audio.hit(); toast('🚸 Vorsicht, Fußgänger! Kurz stehen bleiben …'); }
     else if (m.k === 'pug') { audio.hit(); toast('PUG-Logo berührt – jetzt 3 s durchfahrbar'); }
     else if (m.k === 'eclipse') { audio.dark(); if (m.demo) toast('🌑 So sieht es für die anderen aus!'); const d = $('dark'); d.style.setProperty('--r', Math.round(Math.sqrt(0.25 * innerWidth * innerHeight / Math.PI)) + 'px'); d.classList.remove('hidden'); clearTimeout(d._t); d._t = setTimeout(() => d.classList.add('hidden'), m.d * 1000); }
@@ -233,6 +243,10 @@ function tickGame(dt) {
   s.update(dt, done ? { throttle: 0, brake: 1, steer: 0, handbrake: true } : inp); if (s.mode !== 'sandbox') sounds(race, car); if (s.boxes) { updateItemUi(s); if (!course.arena) drawBoard(s); }
   if (s.mode === 'soccer') updateSoccerUi(s);
   if (done) state.renderer.render(s, null, overviewView(course)); else { state.renderer.render(s); state.drawMini(car, state.renderer.angle(), s); }
+  if (!course.arena) {                                  // aktuelle Straße (kleine Anzeige oben in der Mitte)
+    const nowT = performance.now();
+    if (nowT > (tickGame._st || 0)) { tickGame._st = nowT + 250; const nm = state.world.streetAt?.(car.x, car.y) || ''; if (nm !== tickGame._nm) { tickGame._nm = nm; setText($('street'), nm ? '📍 ' + nm : ''); $('street').classList.toggle('hidden', !nm); } }
+  }
   if (course.arena) return arenaHud(s, car);
   const lapNow = Math.min(car.lap + 1, race.laps);
   const t = race.phase === 'running' ? race.time - car.lapStart : 0;
@@ -242,6 +256,7 @@ function tickGame(dt) {
     `<div>Zeit ${fmt(car.finished ? car.finished.time : t)}<small>Beste Runde ${fmt(car.best)}</small></div>` +
     `<div>${Math.round(Math.abs(car.speed) * 3.6)} km/h<small>${['Straße', 'Gehweg: etwas langsamer', 'Grünstreifen: langsamer', '⚠ Wiese: sehr langsam'][car.surf ?? (car.onRoad ? 0 : 3)]}</small></div>` +
     (s.limit != null && !car.finished ? `<div class="bal down">⏱️ Rennende in ${s.limit} s</div>` : '') +
+    (s.hunt ? (s.hunt === s.localId ? '<div class="bal down">⚠️ Du bist weit vorn – alle jagen dich!</div>' : '<div class="bal up">🎯 Weit enteilt! Jede Box gibt jetzt eine Spitzen-Rakete</div>') : '') +
     (car.bal > 1 ? '<div class="bal up">🐇 Aufholjagd +30 %</div>' : car.bal < 1 ? '<div class="bal down">🐢 Führungs-Bremse −10 %</div>' : ''));
   setText($('center'), race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'LOS!' : (car.finished ? (solo ? `🏁 Im Ziel – ${fmt(car.finished.time)}! Für eine neue Fahrt die Seite neu laden.` : `🏁 Im Ziel – Platz ${car.finished.place}! Die anderen fahren noch …`) : '')));
 }
@@ -251,7 +266,7 @@ function arenaHud(s, car) {
   if (s.mode === 'soccer') {
     const sc = s.score || { r: 0, b: 0 }, tl = s.golden ? 'Golden Goal!' : s.left != null ? `noch ${Math.floor(s.left / 60)}:${String(s.left % 60).padStart(2, '0')}` : '';
     setHTML($('hud'), `<div class="score"><b class="r">${sc.r}</b> : <b class="b">${sc.b}</b></div><div class="tl">${tl}${s.balls?.length > 1 ? ` · ${s.balls.length} Bälle` : ''}</div>` +
-      (s.ng > 0 ? `<div class="bal down">🔒 Tore zählen erst in ${s.ng} s</div>` : '') + (s.carry ? '<div class="bal down">⚽ Du hast den Ball (−10 %)</div>' : ''));
+      (s.ng > 0 ? `<div class="bal down">🔒 Tore zählen erst in ${s.ng} s</div>` : '') + (s.carry ? '<div class="bal up">⚽ Ball vor dir – Schuss!</div>' : ''));
     setText($('center'), race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'ANSTOSS!' : ''));
   } else {
     setHTML($('hud'), `<div>🏟️ Übungsplatz<small>${s.mode === 'sandbox' ? 'Nur du siehst das – üben, bis es losgeht' : 'Freies Fahren, Items ausprobieren'}</small></div>` + speed);
@@ -313,7 +328,7 @@ function startOnline() {
     for (const id of ids) { $(id).checked = cur; $(id).onchange = e => { localStorage.setItem(key, e.target.checked ? '1' : '0'); for (const j of ids) $(j).checked = e.target.checked; apply(e.target.checked); }; }
   };
   opt(['rot1', 'rot2'], 'ur-rot', 'norot', true);
-  for (const id of ['swap', 'swap2']) { $(id).checked = swapOn; $(id).onchange = e => { swapOn = e.target.checked; localStorage.setItem('ur-swap', swapOn ? '1' : '0'); $('swap').checked = $('swap2').checked = swapOn; document.body.classList.toggle('swap', swapOn); }; }
+  for (const id of ['swap', 'swap2']) { $(id).checked = swapOn; $(id).onchange = e => { swapOn = e.target.checked; localStorage.setItem('ur-swap', swapOn ? '1' : '0'); $('swap').checked = $('swap2').checked = swapOn; document.body.classList.toggle('swap', swapOn); applyLayout(); }; }
   const drawLobby = () => {
     if (!lobbyMsg) return;
     $('cnt').textContent = lobbyMsg.players.length;
@@ -340,6 +355,22 @@ function startOnline() {
   };
   $('joinR').onclick = () => net.send({ t: 'team', team: 'r' }); $('joinB').onclick = () => net.send({ t: 'team', team: 'b' });
   $('sbBtn').onclick = () => startSandbox();
+  // ⌨️ Tasten belegen (PC) und 🧩 Tasten verschieben (Touch)
+  const keysList = $('keysList'); let listening = null;
+  const drawKeys = () => { keysList.innerHTML = ACTIONS.map(([id, label]) => `<div class="krow"><span>${label}</span><button data-key="${id}">${keyOf(id).map(keyLabel).filter((v, i, a) => a.indexOf(v) === i).join(' / ')}</button></div>`).join('');
+    keysList.querySelectorAll('button').forEach(b => b.onclick = () => { listening = b.dataset.key; document.body.classList.add('keylisten'); drawKeys(); keysList.querySelector(`[data-key="${listening}"]`).classList.add('listen'); keysList.querySelector(`[data-key="${listening}"]`).textContent = 'Taste drücken …'; }); };
+  addEventListener('keydown', e => { if (!listening) return; e.preventDefault(); e.stopPropagation(); if (e.code !== 'Escape') setKey(listening, e.code); listening = null; document.body.classList.remove('keylisten'); drawKeys(); window.__helpTxt?.(); }, true);
+  const openKeys = () => { drawKeys(); $('keysPanel').classList.remove('hidden'); };
+  for (const b of document.querySelectorAll('.keysBtn')) b.onclick = openKeys;
+  $('keysDone').onclick = () => { listening = null; document.body.classList.remove('keylisten'); $('keysPanel').classList.add('hidden'); };
+  $('keysReset').onclick = () => { resetKeys(); drawKeys(); window.__helpTxt?.(); };
+  for (const b of document.querySelectorAll('.layBtn')) b.onclick = () => {
+    startSandbox(); $('sbBack').classList.add('hidden');
+    startEdit(() => { document.body.classList.remove('soccer'); stopSandbox(true); });
+    const view = document.createElement('button'); view.className = 'btn small grey'; view.textContent = '⚽ Fußball-Tasten zeigen';
+    view.onclick = () => { const on = document.body.classList.toggle('soccer'); view.textContent = on ? '🏁 Renn-Tasten zeigen' : '⚽ Fußball-Tasten zeigen'; applyLayout(); };
+    $('layBar').insertBefore(view, $('layReset'));
+  };
   const showLobby = () => { lobby.classList.remove('hidden'); $('joinBox').classList.toggle('hidden', joined); $('waitBox').classList.toggle('hidden', !joined); };
   drawSwatches(); drawKinds();
 
@@ -394,7 +425,7 @@ function startOnline() {
     if (m.sig !== `${course.gates.length}:${Math.round(course.route.length)}:${course.barriers.length}:${placeBoxes(course, course.world, course.itemLevel).length}`) return fail('Die Kartendaten dieses Geräts passen nicht zum Server. Bitte Seite neu laden (Karte: ' + state.source + ').');
     setupGame(course); lobby.classList.add('hidden'); state.readInput.reset?.();
     stopSandbox(false);
-    state.session = new NetSession(state.world, course, state.myId, m.players, m.countdown, m.laps, o => net.send(o), mode);
+    state.session = new NetSession(state.world, course, state.myId, m.players, m.countdown, m.laps, o => net.send(o), mode, { speed: m.speed, collide: m.collide });
     document.body.classList.toggle('soccer', mode === 'soccer'); document.body.classList.toggle('arena', mode !== 'race');
     state.session.raceNo = m.no; state.session.onFx = onFx; document.body.classList.remove('done'); document.body.classList.add('ingame'); lastItem = null; Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });
     window.__game = { world: state.world, course, session: state.session };
@@ -406,7 +437,7 @@ function startOnline() {
   }
   function toLobby() {
     stopSandbox(false);
-    state.podium?.stop(); state.podium = null; state.session = null; state.readInput.reset?.(); document.body.classList.remove('ingame', 'done', 'soccer', 'arena'); $('board').classList.add('hidden'); boardKey = ''; setHTML($('hud'), ''); setText($('center'), '');
+    state.podium?.stop(); state.podium = null; state.session = null; state.readInput.reset?.(); document.body.classList.remove('ingame', 'done', 'soccer', 'arena'); $('board').classList.add('hidden'); boardKey = ''; setHTML($('hud'), ''); setText($('center'), ''); $('street').classList.add('hidden'); tickGame._nm = '';
     $('help').classList.add('hidden'); showLobby();
   }
 }
