@@ -191,7 +191,8 @@ export function createRenderer(canvas, world, course) {
     // Straßen: erst Einfassung, dann Belag
     const vt = roadTiles.filter(t => t.x + RC > vx0 - 15 && t.x < vx1 + 15 && t.y + RC > vy0 - 15 && t.y < vy1 + 15);
     const strokeAll = (g, style, w) => { ctx.strokeStyle = style; ctx.lineWidth = w; for (const t of vt) { const p = t.paths.get(g.key); if (p) ctx.stroke(p); } };
-    for (const g of roadGroups) if (!g.decor) strokeAll(g, '#cfcac0', g.width + 3.4);           // Gehweg
+    for (const g of roadGroups) if (!g.decor) strokeAll(g, '#a6cf8c', g.width + 12);            // Grünstreifen (bis 6 m: halbes Tempo)
+    for (const g of roadGroups) if (!g.decor) strokeAll(g, '#cfcac0', g.width + 5);             // Gehweg (bis 2,5 m: 75 % Tempo)
     for (const g of roadGroups) if (!g.decor) strokeAll(g, COL.casing, g.width + 0.7);          // Bordstein
     for (const g of roadGroups) strokeAll(g, g.decor ? '#c2b6a2' : (ROAD_STYLE[g.kind] || ROAD_STYLE.default), g.width);
     if (!view && Q.lvl < 2) { ctx.lineCap = 'butt'; ctx.setLineDash([3, 4]);                       // Mittellinie
@@ -273,6 +274,14 @@ export function createRenderer(canvas, world, course) {
       ctx.restore();
     }
 
+    // Schikanen: rot-weiß gestreifte Baustellen-Absperrungen
+    for (const c of course.chicanes || []) for (const pt of c.parts) {
+      if (pt.x < vx0 - 15 || pt.x > vx1 + 15 || pt.y < vy0 - 15 || pt.y > vy1 + 15) continue;
+      ctx.save(); ctx.translate(pt.x, pt.y); ctx.rotate(Math.atan2(pt.ty, pt.tx));
+      ctx.fillStyle = '#fff'; ctx.fillRect(-0.8, -pt.w / 2, 1.6, pt.w);
+      ctx.fillStyle = '#d32f2f'; for (let y = -pt.w / 2; y < pt.w / 2; y += 1.2) ctx.fillRect(-0.8, y, 1.6, Math.min(0.6, pt.w / 2 - y));
+      ctx.strokeStyle = '#333'; ctx.lineWidth = .2; ctx.strokeRect(-0.8, -pt.w / 2, 1.6, pt.w); ctx.restore();
+    }
     // PUG-Logos auf der Strecke (Hindernisse, nach Berührung 3 s durchfahrbar)
     for (const pg of course.pugs || []) {
       if (pg.x < vx0 - 5 || pg.x > vx1 + 5 || pg.y < vy0 - 5 || pg.y > vy1 + 5) continue;

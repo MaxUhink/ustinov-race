@@ -40,14 +40,16 @@ export const COURSE = {
 };
 
 // Strecken zur Auswahl für den Lehrer (jeweils: Startstraße zuerst, dann die Straßen, die der Kurs durchfahren muss)
+// Straßenfolgen so gewählt, dass sich die Strecke nirgends selbst kreuzt oder doppelt befahren wird (per Suche über alle Kombinationen geprüft).
+// chicanes: Anzahl Schikanen (versetzte Baustellen-Absperrungen) auf geraden Stücken
 export const COURSES = [
-  { id: 'kurz',   label: 'Kurz (ca. 0,9 km)',   streets: ['Falkenstraße', 'Rabenstraße'] },
-  { id: 'mittel', label: 'Mittel (ca. 1,3 km)', streets: ['Falkenstraße', 'Lerchenweg'] },
-  { id: 'lang',   label: 'Lang (ca. 2,5 km)',   streets: COURSE.streets },
-  { id: 'kurven', label: 'Kurvig: Ecken & Schikanen (ca. 1,1 km)', streets: ['Falkenstraße', 'Rotkehlchenweg'] },
-  { id: 'slalom', label: 'Kurven-Marathon (ca. 2 km)',               streets: ['Falkenstraße', 'Rotkehlchenweg', 'Lerchenweg'] }
+  { id: 'kurz',   label: 'Kurz (ca. 0,9 km)',   streets: ['Falkenstraße', 'Rabenstraße'], chicanes: 1 },
+  { id: 'mittel', label: 'Mittel (ca. 1,3 km)', streets: ['Falkenstraße', 'Lerchenweg'], chicanes: 2 },
+  { id: 'lang',   label: 'Lang (ca. 2,5 km)',   streets: ['Falkenstraße', 'Sperberstraße', 'Fasanenweg', 'Rabenstraße'], chicanes: 3 },
+  { id: 'kurven', label: 'Schikanen-Strecke (ca. 1,7 km)', streets: ['Falkenstraße', 'Lerchenweg', 'Amselweg'], chicanes: 5 },
+  { id: 'slalom', label: 'Kurven-Marathon (ca. 2 km)',     streets: ['Falkenstraße', 'Finkenweg', 'Fasanenweg'], chicanes: 2 }
 ];
-export const courseConfig = id => { const c = COURSES.find(x => x.id === id) || COURSES[COURSES.length - 1]; return { ...COURSE, streets: c.streets }; };
+export const courseConfig = id => { const c = COURSES.find(x => x.id === id) || COURSES[COURSES.length - 1]; return { ...COURSE, streets: c.streets, chicanes: c.chicanes ?? 0 }; };
 
 export const CAR = { length: 4.2, width: 1.9, circleR: 1.0, circleOffsets: [-1.4, 0, 1.4] };
 
@@ -57,5 +59,9 @@ export const PHYS = {
   coastRoad: 0.25, coastGrass: 1.2,
   maxTurn: 2.0,                            // rad/s bei idealer Geschwindigkeit
   grip: 8.0, gripHandbrake: 1.3,           // seitliche Dämpfung (1/s): kleiner = mehr Drift
+  // Neben der Fahrbahn wird es stufenweise langsamer (Abstand zum Fahrbahnrand):
+  //   Gehweg bis 2,5 m: 75 %   Grünstreifen bis 6 m: 50 %   danach Wiese (maxSpeedGrass)
+  sidewalk: 2.5, sidewalkMul: 0.75, verge: 6, vergeMul: 0.5,
+  latGrip: 16,                             // max. Querbeschleunigung (m/s²): schnelle Kurven gehen nicht mehr mit Vollgas -> vor Ecken bremsen
   restitution: 0.45, wallFriction: 0.985   // Wandreibung nur einmal pro Schritt: an der Wand entlang nicht mehr „klebrig“
 };

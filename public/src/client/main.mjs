@@ -33,7 +33,7 @@ async function boot() {
   if (world.synthetic) { const d = $('demo'); d.textContent = 'DEMO-KARTE (synthetisch, keine echten OSM-Daten)'; d.classList.remove('hidden'); }
   $('src').textContent = 'Karte: ' + source;
   state.readInput = createInput(a => {         // Tastatur: nur Pfeiltasten + Leertaste (Item); ↺-Knopf für Zurücksetzen
-    if (a === 'respawn') state.session?.respawn();
+    if (a === 'respawn') { if (state.session?.respawn) { state.session.respawn(); toast('↺ Zurück zum letzten Checkpoint'); } }
     if (a === 'item') state.session?.useItem?.();
     if (a === 'shootDown') shootDown(); if (a === 'shootUp') shootUp();
     if (a.startsWith?.('ab:')) ability(a.slice(3));
@@ -236,7 +236,7 @@ function tickGame(dt) {
   setHTML($('hud'), rank +
     `<div>Runde ${car.finished ? race.laps : lapNow} / ${race.laps}<small>Checkpoint ${car.next === 0 ? course.gates.length : car.next} / ${course.gates.length}</small></div>` +
     `<div>Zeit ${fmt(car.finished ? car.finished.time : t)}<small>Beste Runde ${fmt(car.best)}</small></div>` +
-    `<div>${Math.round(Math.abs(car.speed) * 3.6)} km/h<small>${car.onRoad ? 'Straße' : '⚠ Abseits der Straße'}</small></div>` +
+    `<div>${Math.round(Math.abs(car.speed) * 3.6)} km/h<small>${['Straße', 'Gehweg: etwas langsamer', 'Grünstreifen: langsamer', '⚠ Wiese: sehr langsam'][car.surf ?? (car.onRoad ? 0 : 3)]}</small></div>` +
     (s.limit != null && !car.finished ? `<div class="bal down">⏱️ Rennende in ${s.limit} s</div>` : '') +
     (car.bal > 1 ? '<div class="bal up">🐇 Aufholjagd +30 %</div>' : car.bal < 1 ? '<div class="bal down">🐢 Führungs-Bremse −10 %</div>' : ''));
   setText($('center'), race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'LOS!' : (car.finished ? (solo ? `🏁 Im Ziel – ${fmt(car.finished.time)}! Für eine neue Fahrt die Seite neu laden.` : `🏁 Im Ziel – Platz ${car.finished.place}! Die anderen fahren noch …`) : '')));

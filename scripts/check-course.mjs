@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildWorld } from '../public/src/shared/world.mjs';
-import { buildCourse } from '../public/src/shared/course.mjs';
+import { buildCourse, chicaneLane } from '../public/src/shared/course.mjs';
 import { courseConfig } from '../public/src/shared/config.mjs';
 import { Race } from '../public/src/shared/sim.mjs';
 import { polyDistance } from '../public/src/shared/geometry.mjs';
@@ -43,11 +43,11 @@ let maxOff = 0;
 let lastLog = 0;
 while (t < 600 && !car.finished) {
   const [s, off] = arcPos(); maxOff = Math.max(maxOff, off);
-  const look = 7 + Math.abs(car.speed) * 0.55, tp = route.pointAt(s + look);
+  const look = 7 + Math.abs(car.speed) * 0.55, tp0 = route.pointAt(s + look), lo = chicaneLane(course, s + look), tp = { x: tp0.x - tp0.ty * lo, y: tp0.y + tp0.tx * lo };   // Ideallinie durch Schikanen
   let da = Math.atan2(tp.y - car.y, tp.x - car.x) - car.heading; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
   const far = route.pointAt(s + 28); let dc = Math.atan2(far.ty, far.tx) - Math.atan2(route.pointAt(s).ty, route.pointAt(s).tx);
   while (dc > Math.PI) dc -= 2 * Math.PI; while (dc < -Math.PI) dc += 2 * Math.PI;
-  const target = Math.max(7, 24 - Math.abs(dc) * 18);
+  const target = Math.max(7, 24 - Math.abs(dc) * 18) * (lo || chicaneLane(course, s + 25) ? 0.55 : 1);
   race.setInput('bot', { throttle: car.speed < target ? 1 : 0, brake: car.speed > target + 2 ? 1 : 0, steer: Math.max(-1, Math.min(1, da * 2.2)), handbrake: false });
   race.step(DT); t += DT;
   if (process.env.TRACE && t - lastLog > 1) { lastLog = t; console.log(t.toFixed(0), car.x.toFixed(0), car.y.toFixed(0), "v", car.speed.toFixed(1), "off", off.toFixed(1), "s", s.toFixed(0), "next", car.next, car.onRoad); }

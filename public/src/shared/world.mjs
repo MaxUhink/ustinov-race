@@ -10,7 +10,7 @@ export function buildWorld(map) {
     map, synthetic: !!map.meta?.synthetic,
     roads: [], decorRoads: [], shortcuts: [], buildings: [], schools: [], pitches: [], labels: [],
     obstacles: [], bounds: null,
-    onRoad, addObstacle, queryObstacles, addShortcut
+    onRoad, roadDist, addObstacle, queryObstacles, addShortcut
   };
 
   const segGrid = new Grid(25), segs = [];
@@ -53,6 +53,12 @@ export function buildWorld(map) {
       if (distPointSeg(x, y, s[0], s[1], s[2], s[3], null) <= s[4]) hit = true;
     });
     return hit;
+  }
+  // Abstand zum nächsten Fahrbahnrand (≤ 0: auf der Fahrbahn), höchstens bis 8 m gesucht
+  function roadDist(x, y) {
+    let best = 8;
+    segGrid.query(x - 8, y - 8, x + 8, y + 8, id => { const s = segs[id], d = distPointSeg(x, y, s[0], s[1], s[2], s[3], null) - s[4]; if (d < best) best = d; });
+    return best;
   }
   function addObstacle(o) {
     o.bb = bbox(o.pts); const id = world.obstacles.length; world.obstacles.push(o);

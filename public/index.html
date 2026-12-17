@@ -33,7 +33,7 @@
   .tl { left: 14px; } .tr { left: calc(14px + min(20vw,100px) + 10px); }
   .tg { right: 14px; bottom: 100px; width: 22vw; max-width: 110px; height: 22vw; max-height: 110px; }
   .tb { right: 14px; bottom: 14px; width: 22vw; max-width: 110px; height: 14vw; max-height: 76px; font-size: 14px; }
-  .tres { top: 14px; right: 14px; width: 48px; height: 48px; display: none; cursor: pointer; } body:not(.touch) .tres { right: 174px; } body.ingame:not(.done) .tres { display: flex; }
+  .tres { top: calc(14px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); width: 56px; height: 56px; z-index: 30; font-size: 28px; border: 2px solid rgba(255,255,255,.7); display: none; cursor: pointer; } body:not(.touch) .tres { right: 174px; } body.ingame:not(.done) .tres { display: flex; }
   /* Steuerungsarten: was nicht zur gewählten Art gehört, wird ausgeblendet */
   .pu, .pd, .pl, .pr { display: none; }
   body.touch.c-pad .tl, body.touch.c-pad .tr, body.touch.c-pad .tg, body.touch.c-pad .tb,

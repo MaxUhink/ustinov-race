@@ -88,3 +88,12 @@ Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 
 - Beitreten robuster: Verbindung wird nie aufgegeben, Klick ohne Antwort baut die Verbindung nach 5 s neu auf, doppelter Klick schadet nicht, Kennung pro Browser-Tab.
 - Schleichwege: höchstens 2 pro Strecke (echte Fußwege oder Trampelpfade über freie Fläche), sparen 25–100 m, gezeichnet wie ein etwas breiterer Fußweg. Derzeit: mittel 1, lang 2, sonst keiner.
 - Straßennamen: die 14 längsten Straßen plus alle Straßen der Strecke stehen dezent auf der Fahrbahn; in 3D zusätzlich ein Straßenschild nach dem Einbiegen.
+
+## Änderungen nach dem zweiten Klassentest
+
+- Abseits der Fahrbahn stufenweise langsamer: Gehweg (bis 2,5 m vom Rand) 75 %, Grünstreifen (bis 6 m, hellgrün) 50 %, danach Wiese. Die Anzeige unter dem Tempo nennt die Fläche.
+- Kurven verlangen Bremsen: höchstens 16 m/s² Querbeschleunigung. Eine Ecke an der Kreuzung geht nur mit ca. 45–50 km/h, sonst schiebt das Auto nach außen.
+- Schikanen: versetzte rot-weiße Baustellen-Absperrungen auf geraden Stücken (kurz 1, mittel 2, lang 3, Schikanen-Strecke 4, Kurven-Marathon 2).
+- Strecken neu gewählt: keine Überlappung, keine Kreuzung mit sich selbst (alle Straßenkombinationen geprüft). Lang 2,5 km, Schikanen-Strecke 1,7 km, Kurven-Marathon 2,0 km.
+- Zurück-zum-Checkpoint-Knopf größer, immer im Vordergrund, reagiert auf Tippen, Klick und Taste R; kurze Meldung als Bestätigung.
+- Zeitlimit wieder ca. 50 s pro km.

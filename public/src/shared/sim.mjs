@@ -60,7 +60,8 @@ function kidCollide(car, spots, t) {
 export function stepCar(car, input, dt, world) {
   const P = PHYS;
   if (car.pugT) for (const k in car.pugT) if ((car.pugT[k] -= dt) <= 0) delete car.pugT[k];
-  car.onRoad = world.onRoad(car.x, car.y);
+  const rd = world.roadDist ? world.roadDist(car.x, car.y) : (world.onRoad(car.x, car.y) ? 0 : 99);
+  car.onRoad = rd <= 0; car.surf = rd <= 0 ? 0 : rd <= P.sidewalk ? 1 : rd <= P.verge ? 2 : 3;   // 0 Straße, 1 Gehweg, 2 Grünstreifen, 3 Wiese
   // Effekte: Boost (schneller + stärkere Beschleunigung), Betäubung (keine Steuerung, Auto dreht sich, bremst ab)
   const boost = car.boostT > 0; if (boost) car.boostT -= dt;
   const stunned = car.stunT > 0;
@@ -68,7 +69,8 @@ export function stepCar(car, input, dt, world) {
   const mul = (car.mulT > 0 ? (car.mulT -= dt, car.mul || 1) : 1) * (car.bal || 1);   // Lehrer-Effekt × Ausgleich (Letzte schneller, Erste langsamer)      // Lehrer-Effekt: Tempo ×2 / ×0,5
   const clk = world.clock || 0, placesOn = clk > KID.startAfter;     // Orte wirken erst nach der Startphase
   let zone = 1; if (placesOn && world.zones) for (const z of world.zones) if (Math.hypot(car.x - z.x, car.y - z.y) < z.r) { zone = KID.zoneMul; break; }   // Zebrastreifen: automatisch langsamer
-  const maxv = (car.onRoad ? P.maxSpeed : P.maxSpeedGrass) * (boost ? 1.45 : 1) * mul * zone;
+  const base = [P.maxSpeed, P.maxSpeed * P.sidewalkMul, P.maxSpeed * P.vergeMul, P.maxSpeedGrass][car.surf];
+  const maxv = base * (boost ? 1.45 : 1) * mul * zone;
   let fx = Math.cos(car.heading), fy = Math.sin(car.heading);
   let vf = car.vx * fx + car.vy * fy, vl = -car.vx * fy + car.vy * fx;
 
@@ -78,7 +80,7 @@ export function stepCar(car, input, dt, world) {
   } else if (input.brake > 0) {
     if (vf > 0.5) vf -= P.brake * input.brake * dt; else vf = Math.max(vf - P.reverseAccel * dt, -P.maxReverse);
   } else {
-    vf -= vf * (car.onRoad ? P.coastRoad : P.coastGrass) * dt;
+    vf -= vf * (car.surf < 2 ? P.coastRoad : P.coastGrass) * dt;
   }
   if (Math.abs(vf) > maxv) vf -= (vf - Math.sign(vf) * maxv) * Math.min(1, 2.5 * dt);
   if (input.handbrake) vf -= vf * 0.5 * dt;
@@ -87,7 +89,10 @@ export function stepCar(car, input, dt, world) {
   car.vx = fx * vf - fy * vl; car.vy = fy * vf + fx * vl;
   car.steer += (input.steer - car.steer) * Math.min(1, dt * 9);
   const sf = Math.max(-1, Math.min(1, vf / 4));       // auch langsam (z. B. rückwärts von der Wand weg) gut lenkbar
-  car.heading += car.steer * P.maxTurn * sf * (1 - 0.45 * Math.min(Math.abs(vf) / P.maxSpeed, 1)) * dt;
+  let om = car.steer * P.maxTurn * sf * (1 - 0.45 * Math.min(Math.abs(vf) / P.maxSpeed, 1));
+  const omMax = P.latGrip / Math.max(Math.abs(vf), 1); car.understeer = Math.abs(om) > omMax;   // zu schnell für die Kurve: Auto schiebt nach außen
+  if (car.understeer) om = Math.sign(om) * omMax;
+  car.heading += om * dt;
   fx = Math.cos(car.heading); fy = Math.sin(car.heading);
   vf = car.vx * fx + car.vy * fy; vl = -car.vx * fy + car.vy * fx;
   car.slip = Math.abs(vl);

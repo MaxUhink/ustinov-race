@@ -36,7 +36,9 @@ export function createInput(onAction) {
 
   // ↺ zurück zum letzten Checkpoint: Knopf für alle (am PC mit der Maus anklicken)
   const res = document.createElement('button'); res.className = 'tbtn tres'; res.textContent = '↺'; res.title = 'Zurück zum letzten Checkpoint';
-  res.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); onAction('respawn'); res.blur(); });
+  let resAt = 0; const doRes = e => { e.preventDefault(); e.stopPropagation(); const now = performance.now(); if (now - resAt < 600) return; resAt = now; onAction('respawn'); res.blur(); };
+  res.addEventListener('pointerdown', doRes); res.addEventListener('touchstart', doRes, { passive: false }); res.addEventListener('click', doRes);   // iPad: mehrere Wege, doppelt wird ignoriert
+  addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat && has('ingame') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) doRes(e); });
   document.body.appendChild(res);
 
   // ---- Maus (PC) ----
