@@ -97,3 +97,16 @@ Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 
 - Strecken neu gewählt: keine Überlappung, keine Kreuzung mit sich selbst (alle Straßenkombinationen geprüft). Lang 2,5 km, Schikanen-Strecke 1,7 km, Kurven-Marathon 2,0 km.
 - Zurück-zum-Checkpoint-Knopf größer, immer im Vordergrund, reagiert auf Tippen, Klick und Taste R; kurze Meldung als Bestätigung.
 - Zeitlimit wieder ca. 50 s pro km.
+
+## Änderungen nach dem iPad-Test (Dezember 2026)
+
+- Neue Items: ❓ Überraschungsbox (hinten im Feld eher Stern/Boost/Rakete, vorne eher Banane), ⭐ Stern (3 s immun gegen Rakete, Rammbock, Rempeln, Banane, dazu 20 % schneller), 🍌 Banane (wird hinter das Auto gelegt, wer drüberfährt dreht sich 1 s).
+- Wer schon ein Item hat, sammelt keine Box ein (nichts wird versehentlich überschrieben). Eine Box ist 1 s vor dem Wiedererscheinen blass zu sehen.
+- Rammbock und „Rempeln für alle" repariert: Berührung wird wie bei Wänden mit drei Kreisen pro Auto geprüft (auch Heck an Front), der Rammende sieht den Stoß sofort.
+- Schikanen: Absperrungen ragen nur noch gut ein Drittel in die Fahrbahn, 34 m statt 17 m auseinander, höher (1,9 m) mit blinkenden Warnleuchten. PUG-Logos seltener (alle ~160 m), nah am Rand, als großes Schild.
+- Fußgänger größer mit signalrotem Ring.
+- 3D: eigenes Auto mit leuchtend türkiser Kontur, Namen der anderen kleiner und nah am eigenen Auto blass. Bessere Optik ohne Mehrkosten: Asphalt-, Gehwegplatten- und Rasentextur, Himmel mit Verlauf, Glanzlichter auf Lack und Glas.
+- Ruckler: alle Shader werden vor dem Rennen vorab übersetzt (vorher passierte das beim ersten Kind/Rakete mitten im Rennen).
+- Handbremse/Drift: Umschalt-Taste bzw. DRIFT-Knopf über dem Item-Knopf.
+- Fußball (Touch): Boost/Rakete/Schild sitzen jetzt über dem Schuss-Knopf beim rechten Daumen.
+- Zuschauer: 36 jubelnde Figuren auf dem Schulgelände neben Start/Ziel.

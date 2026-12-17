@@ -2,7 +2,7 @@
 // Reine Logik (kein DOM) -> läuft im Browser und auf dem Server.
 import { buildPlaces } from './places.mjs';
 import { COURSE, CAR } from './config.mjs';
-import { polyDistance } from './geometry.mjs';
+import { polyDistance, pointInPoly } from './geometry.mjs';
 
 export function normName(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -240,7 +240,7 @@ export function buildCourse(world, cfg = COURSE) {
   const chicanes = placeChicanes(world, route, curves, gates, places, barriers, shortcuts, cfg.chicanes || 0);
   info.chicanes = chicanes.length;
   // PUG-Ringe auf der Strecke: Hindernisse auf einer Fahrbahnhälfte (abwechselnd links/rechts), nicht in Kurven, nicht am Zebrastreifen
-  const pugs = [], L = route.length, stepP = 110 / ({ wenig: 0.5, mittel: 1, viel: 1.5 }[lvl] || 1);
+  const pugs = [], L = route.length, stepP = 160 / ({ wenig: 0.5, mittel: 1, viel: 1.5 }[lvl] || 1);   // seltener als vorher (110 m)
   let side = 1;
   for (let s0 = 90; s0 < L - 45; s0 += stepP) {
     let s1 = s0; const bad = s => curves.some(c => Math.abs(c.s - s) < 22) || gates.some(gt => Math.abs(gt.s - s) < 8);
@@ -249,14 +249,15 @@ export function buildCourse(world, cfg = COURSE) {
     const p = route.pointAt(s1);
     if (places.spots.some(k => Math.hypot(k.x - p.x, k.y - p.y) < 25) || barriers.some(b => Math.hypot(b.x - p.x, b.y - p.y) < 12)) continue;
     if (shortcuts.some(c => Math.abs(c.s0 - s1) < 20 || Math.abs(c.s1 - s1) < 20)) continue;
-    if (chicanes.some(c => s1 > c.s1 - 35 && s1 < c.s2 + 35)) continue;                     // nicht in die Schikane   // Ein-/Ausfahrt der Schleichwege frei lassen
-    const r = 1.2, lat = side * Math.max(1.7, p.hw * 0.45), x = p.x - p.ty * lat, y = p.y + p.tx * lat; side = -side;
+    if (chicanes.some(c => s1 > c.s1 - 35 && s1 < c.s2 + 35)) continue;                     // nicht in die Schikane
+    const r = 1.0, lat = side * Math.max(1.6, p.hw - 1.5),         // nah am Rand: ragt nur ~2,5 m in die Fahrbahn
+      x = p.x - p.ty * lat, y = p.y + p.tx * lat; side = -side;
     const pts = []; for (let k = 0; k < 8; k++) pts.push([x + Math.cos(k * Math.PI / 4) * r, y + Math.sin(k * Math.PI / 4) * r]);
     pugs.push({ i: pugs.length, x, y, r, tx: p.tx, ty: p.ty, s: s1 }); world.addObstacle({ pts, kind: 'pug', pi: pugs.length - 1 });
   }
   info.pugs = pugs.length; info.curves = curves.length;
 
-  return { route, gates, arrows, barriers, spawn, graph: g, warnings, info, laps: cfg.laps, countdown: cfg.countdown, startNode, places, curves, pugs, shortcuts, chicanes };
+  return { route, gates, arrows, barriers, spawn, graph: g, warnings, info, laps: cfg.laps, countdown: cfg.countdown, startNode, places, curves, pugs, shortcuts, chicanes, spectators: placeSpectators(world, route) };
 }
 
 // Kurven entlang der Route: Scheitel (s, Richtung d>0 = rechts), Schild 45 m vorher, Richtungstafel am Scheitel außen
@@ -347,8 +348,8 @@ export function findShortcuts(world, route, gates, places, barriers) {
 }
 
 // Schikanen: auf geraden, breiten Stücken; nicht an Kurven, Checkpoints, Querungen, Absperrungen, Schleichwegen.
-// Absperrung A sperrt eine Seite (Fahrbahnrand bis knapp über die Mitte, dazu den Gehweg), 17 m weiter sperrt B die andere.
-export const CHICANE_GAP = 17;
+// Absperrung A sperrt eine Seite (Gehweg und gut ein Drittel der Fahrbahn), 34 m weiter sperrt B die andere Seite. Es bleiben ~60 % der Fahrbahn frei.
+export const CHICANE_GAP = 34;          // Abstand der beiden Absperrungen (vorher 17 m: zu enger Slalom)
 export function placeChicanes(world, route, curves, gates, places, barriers, shortcuts, n) {
   if (!n) return [];
   const L = route.length, out = [], cands = [];
@@ -373,7 +374,7 @@ export function placeChicanes(world, route, curves, gates, places, barriers, sho
     for (const s of cands) if (!out.some(c => Math.abs(c.s1 - s) < 150) && (best === null || Math.abs(s - mid) < Math.abs(best - mid))) best = s;
     if (best === null || Math.abs(best - mid) > L / n) continue;
     const sgn = out.length % 2 ? -1 : 1, hw = route.pointAt(best).hw, c = { s1: best, s2: best + CHICANE_GAP, sgn, hw, parts: [] };
-    for (const [sAt, lo, hi] of [[c.s1, -hw - 3.2, hw * 0.12], [c.s2, -hw * 0.12, hw + 3.2]]) {
+    for (const [sAt, lo, hi] of [[c.s1, -hw - 3.2, -hw * 0.25], [c.s2, hw * 0.25, hw + 3.2]]) {
       const a = route.pointAt(sAt - 0.8), b = route.pointAt(sAt + 0.8), nx = -a.ty, ny = a.tx, l0 = lo * sgn, l1 = hi * sgn;
       const pts = [[a.x + nx * l0, a.y + ny * l0], [b.x + nx * l0, b.y + ny * l0], [b.x + nx * l1, b.y + ny * l1], [a.x + nx * l1, a.y + ny * l1]];
       world.addObstacle({ pts, kind: 'chicane' });
@@ -386,7 +387,7 @@ export function placeChicanes(world, route, curves, gates, places, barriers, sho
 // Ideallinie durch die Schikanen (seitlicher Versatz in m, + = links der Fahrtrichtung): für die Computer-Fahrer
 export function chicaneLane(course, s) {
   for (const c of course.chicanes || []) {
-    const off = 0.55 * c.hw * c.sgn;      // A sperrt die rechte Seite (sgn 1) -> links vorbei, bei B rechts vorbei
+    const off = 0.4 * c.hw * c.sgn;      // A sperrt die rechte Seite (sgn 1) -> links vorbei, bei B rechts vorbei
     if (s < c.s1 - 30 || s > c.s2 + 30) continue;
     if (s < c.s1 - 12) return off * (s - (c.s1 - 30)) / 18;
     if (s < c.s1 + 2) return off;
@@ -395,4 +396,23 @@ export function chicaneLane(course, s) {
     return -off * (1 - (s - (c.s2 + 12)) / 18);
   }
   return 0;
+}
+
+// Zuschauer: kleine jubelnde Figuren auf dem Schulgelände neben Start und Ziel (nur Deko, keine Hindernisse)
+export function placeSpectators(world, route, max = 36) {
+  const L = route.length, out = [], tmp = {};
+  const inSchool = (x, y) => world.schools.some(sc => pointInPoly(x, y, sc.pts));
+  const free = (x, y) => { if (world.roadDist && world.roadDist(x, y) < 1.2) return false; let ok = true; world.queryObstacles(x - 2, y - 2, x + 2, y + 2, o => { if (ok && polyDistance(x, y, o.pts, tmp) < 1.0) ok = false; }); return ok; };
+  for (const pass of [true, false]) {             // erst nur Schulgelände; falls dort kein Platz, neben dem Start
+    for (let d = 0; d < 170 && out.length < max; d += 2.5) for (const s of [d, L - d]) for (const side of [1, -1]) {
+      if (out.length >= max) break;
+      const p = route.pointAt(s), lat = side * (p.hw + 4 + ((s * 7.3) % 4)), x = p.x - p.ty * lat, y = p.y + p.tx * lat;
+      if (pass && !inSchool(x, y)) continue;
+      if (!pass && d > 60) continue;
+      if (out.some(o => Math.hypot(o.x - x, o.y - y) < 2.2) || !free(x, y)) continue;
+      out.push({ x, y, face: Math.atan2(p.y - y, p.x - x), i: out.length });
+    }
+    if (out.length >= 8) break;
+  }
+  return out;
 }

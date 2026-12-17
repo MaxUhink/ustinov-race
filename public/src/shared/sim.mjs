@@ -64,13 +64,14 @@ export function stepCar(car, input, dt, world) {
   car.onRoad = rd <= 0; car.surf = rd <= 0 ? 0 : rd <= P.sidewalk ? 1 : rd <= P.verge ? 2 : 3;   // 0 Straße, 1 Gehweg, 2 Grünstreifen, 3 Wiese
   // Effekte: Boost (schneller + stärkere Beschleunigung), Betäubung (keine Steuerung, Auto dreht sich, bremst ab)
   const boost = car.boostT > 0; if (boost) car.boostT -= dt;
+  const star = car.starT > 0; if (star) car.starT -= dt;           // Stern: 20 % schneller (Immunität regeln Server/Sitzung)
   const stunned = car.stunT > 0;
   if (stunned) { car.stunT -= dt; car.spin = (car.spin || 0) + 14 * dt; input = NO_INPUT; car.vx -= car.vx * 2.2 * dt; car.vy -= car.vy * 2.2 * dt; } else car.spin = 0;
   const mul = (car.mulT > 0 ? (car.mulT -= dt, car.mul || 1) : 1) * (car.bal || 1);   // Lehrer-Effekt × Ausgleich (Letzte schneller, Erste langsamer)      // Lehrer-Effekt: Tempo ×2 / ×0,5
   const clk = world.clock || 0, placesOn = clk > KID.startAfter;     // Orte wirken erst nach der Startphase
   let zone = 1; if (placesOn && world.zones) for (const z of world.zones) if (Math.hypot(car.x - z.x, car.y - z.y) < z.r) { zone = KID.zoneMul; break; }   // Zebrastreifen: automatisch langsamer
   const base = [P.maxSpeed, P.maxSpeed * P.sidewalkMul, P.maxSpeed * P.vergeMul, P.maxSpeedGrass][car.surf];
-  const maxv = base * (boost ? 1.45 : 1) * mul * zone;
+  const maxv = base * (boost ? 1.45 : 1) * (star ? 1.2 : 1) * mul * zone;
   let fx = Math.cos(car.heading), fy = Math.sin(car.heading);
   let vf = car.vx * fx + car.vy * fy, vl = -car.vx * fy + car.vy * fx;
 
@@ -91,7 +92,9 @@ export function stepCar(car, input, dt, world) {
   const sf = Math.max(-1, Math.min(1, vf / 4));       // auch langsam (z. B. rückwärts von der Wand weg) gut lenkbar
   let om = car.steer * P.maxTurn * sf * (1 - 0.45 * Math.min(Math.abs(vf) / P.maxSpeed, 1));
   const omMax = P.latGrip / Math.max(Math.abs(vf), 1); car.understeer = Math.abs(om) > omMax;   // zu schnell für die Kurve: Auto schiebt nach außen
-  if (car.understeer) om = Math.sign(om) * omMax;
+  const drift = input.handbrake && Math.abs(vf) > 5; car.drift = drift;
+  if (drift) { om *= 1.35; car.understeer = false; if (Math.abs(om) > omMax * 2.2) om = Math.sign(om) * omMax * 2.2; }   // Handbremse: Heck bricht aus, Auto dreht schneller ein
+  else if (car.understeer) om = Math.sign(om) * omMax;
   car.heading += om * dt;
   fx = Math.cos(car.heading); fy = Math.sin(car.heading);
   vf = car.vx * fx + car.vy * fy; vl = -car.vx * fy + car.vy * fx;

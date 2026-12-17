@@ -274,13 +274,26 @@ export function createRenderer(canvas, world, course) {
       ctx.restore();
     }
 
+    // Zuschauer auf dem Schulgelände (jubeln)
+    { const tt = performance.now() / 1000, FC = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#8e24aa', '#fb8c00', '#00acc1', '#f06292'];
+      for (const f of course.spectators || []) {
+        if (f.x < vx0 - 5 || f.x > vx1 + 5 || f.y < vy0 - 5 || f.y > vy1 + 5) continue;
+        const j = 1 + Math.abs(Math.sin(tt * (5 + f.i % 3) + f.i)) * 0.18, a = Math.sin(tt * 8 + f.i) * 0.5;
+        ctx.strokeStyle = '#f2c9a0'; ctx.lineWidth = .22; ctx.beginPath(); ctx.moveTo(f.x - .7 * j, f.y - .5 + a * .3); ctx.lineTo(f.x, f.y); ctx.lineTo(f.x + .7 * j, f.y - .5 - a * .3); ctx.stroke();
+        ctx.fillStyle = FC[f.i % FC.length]; ctx.beginPath(); ctx.arc(f.x, f.y, .55 * j, 0, 7); ctx.fill();
+        ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.arc(f.x, f.y, .28 * j, 0, 7); ctx.fill();
+      }
+    }
     // Schikanen: rot-weiß gestreifte Baustellen-Absperrungen
     for (const c of course.chicanes || []) for (const pt of c.parts) {
       if (pt.x < vx0 - 15 || pt.x > vx1 + 15 || pt.y < vy0 - 15 || pt.y > vy1 + 15) continue;
       ctx.save(); ctx.translate(pt.x, pt.y); ctx.rotate(Math.atan2(pt.ty, pt.tx));
       ctx.fillStyle = '#fff'; ctx.fillRect(-0.8, -pt.w / 2, 1.6, pt.w);
       ctx.fillStyle = '#d32f2f'; for (let y = -pt.w / 2; y < pt.w / 2; y += 1.2) ctx.fillRect(-0.8, y, 1.6, Math.min(0.6, pt.w / 2 - y));
-      ctx.strokeStyle = '#333'; ctx.lineWidth = .2; ctx.strokeRect(-0.8, -pt.w / 2, 1.6, pt.w); ctx.restore();
+      ctx.strokeStyle = '#222'; ctx.lineWidth = .35; ctx.strokeRect(-0.8, -pt.w / 2, 1.6, pt.w);
+      ctx.fillStyle = Math.floor(performance.now() / 350) % 2 ? '#ffb300' : '#7a5600';   // blinkende Warnleuchten
+      for (let y = -pt.w / 2 + .5; y <= pt.w / 2 - .4; y += Math.max(1.4, (pt.w - 1) / 3)) { ctx.beginPath(); ctx.arc(0, y, .45, 0, 7); ctx.fill(); }
+      ctx.restore();
     }
     // PUG-Logos auf der Strecke (Hindernisse, nach Berührung 3 s durchfahrbar)
     for (const pg of course.pugs || []) {
@@ -313,6 +326,8 @@ export function createRenderer(canvas, world, course) {
         if (clk > 8) for (const k of kidsAt(sp, clk)) {
           const bob = k.walking ? Math.sin(clk * 9 + k.i) * .12 : 0;
           ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(k.x + .2, k.y + .2, .8, 0, 7); ctx.fill();
+          ctx.save(); ctx.translate(k.x, k.y + bob); ctx.scale(1.45, 1.45); ctx.translate(-k.x, -(k.y + bob));   // größer
+          ctx.strokeStyle = 'rgba(255,23,68,.9)'; ctx.lineWidth = .35; ctx.beginPath(); ctx.arc(k.x, k.y + bob, 1.45, 0, 7); ctx.stroke();   // signalroter Ring
           if (k.senior) {   // ältere Menschen: grauer Mantel, weiße Haare, Gehstock
             ctx.fillStyle = k.i % 2 ? '#7d6e63' : '#8d99ae'; ctx.beginPath(); ctx.arc(k.x, k.y + bob, .95, 0, 7); ctx.fill();
             ctx.fillStyle = '#f5f5f5'; ctx.beginPath(); ctx.arc(k.x, k.y + bob, .5, 0, 7); ctx.fill();
@@ -321,6 +336,7 @@ export function createRenderer(canvas, world, course) {
             ctx.fillStyle = KC[k.i % 4]; ctx.beginPath(); ctx.arc(k.x, k.y + bob, .8, 0, 7); ctx.fill();
             ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.arc(k.x, k.y + bob, .42, 0, 7); ctx.fill();
           }
+          ctx.restore();
           if (!k.walking) { ctx.save(); ctx.translate(k.x, k.y - 1.6); ctx.rotate(-cam.a); ctx.font = '2.2px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText('⚠️', 0, 0); ctx.restore(); }
         }
       }
@@ -351,17 +367,27 @@ export function createRenderer(canvas, world, course) {
     if (session.boxes) {   // Item-Blasen, Raketen
       const tt = performance.now() / 1000; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const b of session.boxes) {
-        if (session.taken.has(b.id) || b.x < vx0 - 5 || b.x > vx1 + 5 || b.y < vy0 - 5 || b.y > vy1 + 5) continue;
+        const ghost = session.taken.has(b.id) && session.soon?.has(b.id);         // 1 s vor dem Wiedererscheinen blass sichtbar
+        if ((session.taken.has(b.id) && !ghost) || b.x < vx0 - 5 || b.x > vx1 + 5 || b.y < vy0 - 5 || b.y > vy1 + 5) continue;
+        const ga = ghost ? .35 : 1;
         const y = b.y + Math.sin(tt * 3 + b.id) * 0.35;
         const pr = 3.2 + Math.sin(tt * 5 + b.id) * .35, col = ITEMS[b.type]?.color || '#ffc400';   // Farbe je Item-Art
-        ctx.globalAlpha = .4; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, y, pr + 1.1, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.globalAlpha = .4 * ga; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, y, pr + 1.1, 0, 7); ctx.fill(); ctx.globalAlpha = ga;
         ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, y, pr, 0, 7); ctx.fill();
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(b.x, y, pr - .6, 0, 7); ctx.fill();
         ctx.font = '4.2px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillStyle = '#000'; ctx.save(); ctx.translate(b.x, y); ctx.rotate(-cam.a); ctx.fillText(b.icon || ITEMS[b.type].icon, 0, .2); ctx.restore();
+        ctx.globalAlpha = 1;
       }
+      ctx.font = '4px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';   // Bananen auf der Straße
+      for (const bn of session.bananas || []) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(bn[0] + .3, bn[1] + .4, 1.6, 1.1, 0, 0, 7); ctx.fill(); ctx.save(); ctx.translate(bn[0], bn[1]); ctx.rotate(-cam.a); ctx.fillText('🍌', 0, .2); ctx.restore(); }
       ctx.font = '2.8px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
       for (const r of [...session.rockets, ...(session.srk || [])]) { ctx.save(); ctx.translate(r[0], r[1]); ctx.rotate(r[2]); ctx.fillStyle = 'rgba(255,140,0,.85)'; ctx.beginPath(); ctx.moveTo(-1.2, -.5); ctx.lineTo(-3 - Math.random(), 0); ctx.lineTo(-1.2, .5); ctx.fill(); ctx.fillStyle = '#e0e0e0'; ctx.beginPath(); ctx.roundRect(-1.4, -.6, 2.8, 1.2, .5); ctx.fill(); ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(1.4, 0, .6, 0, 7); ctx.fill(); ctx.restore(); }
       ctx.textBaseline = 'alphabetic';
+    }
+    for (const c of session.race.cars.values()) {          // Stern: bunt wechselnder Ring
+      if (!((c.flags & 16) || (c === session.me && c.starT > 0))) continue;
+      const hue = (performance.now() / 4) % 360; ctx.strokeStyle = `hsl(${hue},95%,55%)`; ctx.lineWidth = .7;
+      ctx.beginPath(); ctx.arc(c.x, c.y, 3.1, 0, Math.PI * 2); ctx.stroke();
     }
     for (const c of session.race.cars.values()) {          // Rammbock aktiv: goldener, pulsierender Schild
       if (!((c.flags & 8) || (c === session.me && c.ramT > 0))) continue;

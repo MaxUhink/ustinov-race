@@ -78,7 +78,7 @@ function setupControls() {
   for (const id of ['ctrl1', 'ctrl2']) { $(id).innerHTML = list.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); $(id).onchange = e => apply(e.target.value); }
   apply(cur);
   for (const el of document.querySelectorAll('.swapRow')) el.classList.toggle('hidden', kind !== 'touch');
-  $('help').innerHTML = kind === 'touch' ? '' : '↑ Gas · ↓ Bremse/Rückwärts · ← → Lenken · Leertaste Item · ↺-Knopf oben rechts: zurück zum Checkpoint';
+  $('help').innerHTML = kind === 'touch' ? '' : '↑ Gas · ↓ Bremse/Rückwärts · ← → Lenken · Leertaste Item · Umschalt Drift · R zurück zum Checkpoint';
 }
 function toggleSound() { const m = audio.toggle(); $('snd').textContent = m ? '🔇' : '🔊'; }
 $('snd').textContent = audio.muted ? '🔇' : '🔊'; $('snd').onclick = e => { toggleSound(); e.currentTarget.blur(); };   // blur: sonst löst die Leertaste den Knopf aus
@@ -94,20 +94,24 @@ let toastT = null;
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.add('hidden'), 2200); }
 function onFx(m) {
   if (m.t === 'ev') {
-    if (m.k === 'pick') { audio.pick(); toast(`${ITEMS[m.item].icon} ${ITEMS[m.item].name}  –  ${document.body.classList.contains('touch') ? 'Knopf drücken' : document.body.classList.contains('c-mouse') ? 'Mausrad klicken' : 'Leertaste drücken'}`); }
+    if (m.k === 'pick') { audio.pick(); toast(`${m.surprise ? '❓ Überraschung: ' : ''}${ITEMS[m.item].icon} ${ITEMS[m.item].name}  –  ${document.body.classList.contains('touch') ? 'Knopf drücken' : document.body.classList.contains('c-mouse') ? 'Mausrad klicken' : 'Leertaste drücken'}`); }
     else if (m.k === 'notarget') toast('🚀 Niemand vor dir!');
     else if (m.k === 'rammed') { audio.hit(); toast(m.soccer ? `🛡️ ${m.by} hat dich weggeschubst!` : `🐏 ${m.by} hat dich weggerammt!`); }
     else if (m.k === 'msg') { if (m.big) { audio.reveal(); bigMsg(m.text, 3500); } else toast(m.text); }
     else if (m.k === 'goal') { audio.finish(); bigMsg(`<div class="goal ${m.team}">⚽ TOR für ${m.team === 'r' ? 'Rot' : 'Blau'}!</div><div>${m.own ? 'Eigentor von ' : ''}${m.name ? String(m.name).replace(/[<>&]/g, '') : ''}</div><div class="sc"><b class="r">${m.score.r}</b> : <b class="b">${m.score.b}</b></div>`); }
     else if (m.k === 'opened') toast('🚧 Absperrung berührt – die anderen dürfen 3 s durchfahren!');
-    else if (m.k === 'hit') { audio.hit(); toast(`🚀 Treffer bei ${m.who}!`); }
+    else if (m.k === 'hit') { audio.hit(); toast(m.banana ? `🍌 ${m.who} ist auf deiner Banane ausgerutscht!` : `🚀 Treffer bei ${m.who}!`); }
+    else if (m.k === 'ramHit') { audio.hit(); toast(`🐏 ${m.who} weggerammt!`); }
+    else if (m.k === 'blocked') toast('⭐ Rakete abgeprallt – der Stern schützt dich!');
+    else if (m.k === 'blockedBy') toast(`⭐ ${m.who} hat einen Stern – Rakete wirkungslos!`);
   } else if (m.t === 'fx') {
     if (m.k === 'boost') { audio.boost(); toast('⚡ Boost!'); }
     else if (m.k === 'ram') { audio.boost(); toast('🐏 Rammbock – 3 s lang alle wegschieben!'); }
     else if (m.k === 'shield') { audio.boost(); toast('🛡️ Schild – 3 s: Gegner wegschubsen, Ball erobern, immun!'); }
     else if (m.k === 'bump') { audio.hit(); toast('💥 Rempeln erlaubt – 3 Sekunden!'); }
     else if (m.k === 'mass') { m.mul > 1 ? audio.boost() : audio.dark(); toast(m.mul > 1 ? '⏩ Doppeltes Tempo – Lehrer-Effekt!' : '🐌 Halbes Tempo – Lehrer-Effekt!'); }
-    else if (m.k === 'stun') { audio.hit(); toast(`💫 ${m.by} hat dich erwischt!`); }
+    else if (m.k === 'stun') { audio.hit(); toast(m.banana ? `🍌 Ausgerutscht – Banane von ${m.by}!` : `💫 ${m.by} hat dich erwischt!`); }
+    else if (m.k === 'star') { audio.boost(); toast('⭐ Stern – 3 s unverwundbar und schneller!'); }
     else if (m.k === 'ped') { audio.hit(); toast('🚸 Vorsicht, Fußgänger! Kurz stehen bleiben …'); }
     else if (m.k === 'pug') { audio.hit(); toast('PUG-Logo berührt – jetzt 3 s durchfahrbar'); }
     else if (m.k === 'eclipse') { audio.dark(); if (m.demo) toast('🌑 So sieht es für die anderen aus!'); const d = $('dark'); d.style.setProperty('--r', Math.round(Math.sqrt(0.25 * innerWidth * innerHeight / Math.PI)) + 'px'); d.classList.remove('hidden'); clearTimeout(d._t); d._t = setTimeout(() => d.classList.add('hidden'), m.d * 1000); }

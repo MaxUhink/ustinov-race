@@ -8,7 +8,7 @@
 import { project } from './osm.mjs';
 
 export const PLACE_ICON = { baecker: '🥐', kiosk: '🍬', grundschule: '🏫', kindergarten: '🧸', kirche: '⛪', haltestelle: '🚏', zebrastreifen: '🦓' };
-export const KID = { r: 0.9, cycle: 14, wait: 2, walk: 5, stun: 1.0, startAfter: 8, zoneR: 10, zoneMul: 0.5 };
+export const KID = { r: 1.1, cycle: 14, wait: 2, walk: 5, stun: 1.0, startAfter: 8, zoneR: 10, zoneMul: 0.5 };
 const PRIO = { zebrastreifen: 0, grundschule: 1, kindergarten: 2, kirche: 3, baecker: 4 };   // Kirche/Bäcker: ältere Menschen queren
 const MAX_DIST = 26, NEAR_MARK = 45, MIN_SPOT_GAP = 35;
 

@@ -9,7 +9,7 @@ import { buildCourse } from '../public/src/shared/course.mjs';
 import { buildArena, dummyPose } from '../public/src/shared/arena.mjs';
 import { Soccer, TEAM_COLOR, TEAM_NAME } from './soccer.mjs';
 const MODES = ['race', 'soccer', 'practice'], TEAM_MODES = ['zufall', 'wahl', 'lehrer'];
-import { ITEM, ITEMS, placeBoxes, DENSITY } from '../public/src/shared/items.mjs';
+import { ITEM, ITEMS, placeBoxes, DENSITY, rollRandom } from '../public/src/shared/items.mjs';
 const LEVELS = Object.keys(DENSITY);    // wenig | mittel | viel
 
 // Ausgleich (ab 15 s Rennzeit): die letzten ~20 % der noch fahrenden Spieler +30 % Tempo, die ersten drei (höchstens die Hälfte) −10 %
@@ -129,7 +129,7 @@ export class Room {
     return n;
   }
   prepCar(p, slot) {
-    p.slot = slot; p.item = null; p.boostUntil = 0; p.stunUntil = 0; p.ramUntil = 0; p.car = this.race.addCar(p.id, slot); p.lastT = 0; p.car.lapStart = this.race.time;
+    p.slot = slot; p.item = null; p.boostUntil = 0; p.stunUntil = 0; p.ramUntil = 0; p.starUntil = 0; p.car = this.race.addCar(p.id, slot); p.lastT = 0; p.car.lapStart = this.race.time;
     p.lastGood = { x: p.car.x, y: p.car.y };
   }
   lateJoin(p) {
@@ -245,7 +245,7 @@ export class Room {
     if (!this.players.size) return;
     const mode = this.settings.mode;
     let course; try { course = mode === 'race' ? this.courseFor(this.settings.course, this.settings.obstacles) : this.arenaFor(mode); } catch (e) { return this.hosts.forEach(h => h.send({ t: 'error', msg: 'Strecke nicht baubar: ' + e.message })); }
-    this.course = course; this.world = course.world; this.boxes = placeBoxes(course, this.world, this.settings.items); this.taken = new Map(); this.rockets = []; this.uid = 1; this.openB = new Map(); this.endAt = null;
+    this.course = course; this.world = course.world; this.boxes = placeBoxes(course, this.world, this.settings.items); this.taken = new Map(); this.rockets = []; this.bananas = []; this.uid = 1; this.openB = new Map(); this.endAt = null;
     this.limitS = Math.max(30, Math.min(90, Math.round(course.route.length / 1000 * 50)));   // Zeitlimit 30–90 s je nach Streckenlänge (ca. 50 s pro km; mit Bremsen vor Kurven langsamer)
     this.sig = `${this.courseSig(course)}:${this.boxes.length}`;
     this.race = new Race(this.world, course); this.race.laps = this.settings.laps; this.race.countdown = COUNTDOWN;
@@ -303,7 +303,13 @@ export class Room {
     const t = this.race.time;
     for (const b of this.boxes) {
       if ((this.taken.get(b.id) ?? 0) > t) continue;
-      if (Math.hypot(b.x - x, b.y - y) < ITEM.boxRadius) { this.taken.set(b.id, t + (this.arena === 'practice' ? 2 : b.type === 'eclipse' ? ITEM.eclipseRespawn : ITEM.respawn)); p.item = b.type; p.conn?.send({ t: 'ev', k: 'pick', item: b.type }); }
+      if (p.item) return;                       // wer schon ein Item hat, sammelt nichts ein (kein versehentliches Überschreiben); die Box bleibt für andere
+      if (Math.hypot(b.x - x, b.y - y) < ITEM.boxRadius) {
+        this.taken.set(b.id, t + (this.arena === 'practice' ? 2 : b.type === 'eclipse' ? ITEM.eclipseRespawn : ITEM.respawn));
+        let item = b.type;
+        if (item === 'random') { const order = this.standings().filter(q => q.connected && q.car && !q.car.finished), i = order.indexOf(p); item = rollRandom(order.length > 1 && i >= 0 ? i / (order.length - 1) : 0.5); }
+        p.item = item; p.conn?.send({ t: 'ev', k: 'pick', item, surprise: b.type === 'random' || undefined });
+      }
     }
   }
   useItem(p) {
@@ -311,6 +317,8 @@ export class Room {
     const t = this.race.time, car = p.car, type = p.item;
     if (type === 'ram') { p.ramUntil = t + ITEM.ramTime; p.conn?.send({ t: 'fx', k: 'ram', d: ITEM.ramTime }); }
     else if (type === 'boost') { p.boostUntil = t + ITEM.boostTime; p.conn?.send({ t: 'fx', k: 'boost', d: ITEM.boostTime }); }
+    else if (type === 'star') { p.starUntil = t + ITEM.starTime; p.conn?.send({ t: 'fx', k: 'star', d: ITEM.starTime }); }
+    else if (type === 'banana') { const c = Math.cos(car.heading), s2 = Math.sin(car.heading); this.bananas.push({ id: this.uid++, x: car.x - c * 3.4, y: car.y - s2 * 3.4, owner: p.id, born: t }); if (this.bananas.length > 40) this.bananas.shift(); }
     else if (type === 'eclipse') { for (const q of this.players.values()) if (q !== p && q.car && !q.car.finished && q.conn) q.conn.send({ t: 'fx', k: 'eclipse', d: ITEM.eclipseTime, by: p.name }); }
     else if (type === 'rocket') {
       const order = this.standings(); let target = null;
@@ -328,10 +336,28 @@ export class Room {
       if (!tp || !tp.car || !tp.connected || tp.car.finished || t - r.born > ITEM.rocketLife) { this.rockets.splice(i, 1); continue; }
       const dx = tp.car.x - r.x, dy = tp.car.y - r.y, d = Math.hypot(dx, dy);
       if (d < ITEM.hitRadius) {
-        if (tp.stunUntil <= t) { tp.stunUntil = t + ITEM.stunTime; tp.conn?.send({ t: 'fx', k: 'stun', d: ITEM.stunTime, by: this.nameOf(r.owner) }); this.players.get(r.owner)?.conn?.send({ t: 'ev', k: 'hit', who: tp.name }); }
+        if (tp.starUntil > t) { tp.conn?.send({ t: 'ev', k: 'blocked' }); this.players.get(r.owner)?.conn?.send({ t: 'ev', k: 'blockedBy', who: tp.name }); }
+        else if (tp.stunUntil <= t) { tp.stunUntil = t + ITEM.stunTime; tp.conn?.send({ t: 'fx', k: 'stun', d: ITEM.stunTime, by: this.nameOf(r.owner) }); this.players.get(r.owner)?.conn?.send({ t: 'ev', k: 'hit', who: tp.name }); }
         this.rockets.splice(i, 1); continue;
       }
       r.h = Math.atan2(dy, dx); const st = Math.min(d, ITEM.rocketSpeed * dt); r.x += dx / d * st; r.y += dy / d * st;
+    }
+  }
+  moveBananas() {             // Banane: wer drüberfährt (Server kennt alle Positionen), dreht sich 1 s; Stern macht immun
+    const t = this.race.time;
+    for (let i = this.bananas.length - 1; i >= 0; i--) {
+      const b = this.bananas[i];
+      if (t - b.born > ITEM.bananaLife) { this.bananas.splice(i, 1); continue; }
+      for (const q of [...this.players.values(), ...this.dummies]) {
+        if (!q.car || q.car.finished || (q.id === b.owner && t - b.born < ITEM.bananaArm) || q.connected === false) continue;
+        if (Math.hypot(q.car.x - b.x, q.car.y - b.y) > ITEM.bananaRadius) continue;
+        this.bananas.splice(i, 1);
+        if (q.starUntil > t) break;
+        q.stunUntil = Math.max(q.stunUntil, t + ITEM.bananaSpin);
+        q.conn?.send({ t: 'fx', k: 'stun', d: ITEM.bananaSpin, by: q.id === b.owner ? 'deine eigene Banane' : this.nameOf(b.owner), banana: true });
+        if (q.id !== b.owner) this.players.get(b.owner)?.conn?.send({ t: 'ev', k: 'hit', who: q.name, banana: true });
+        break;
+      }
     }
   }
   barrierHit(p, i) {          // Idee aus der Klasse: wer eine Absperrung berührt, öffnet sie 3 s lang für alle ANDEREN
@@ -350,7 +376,7 @@ export class Room {
       this.race.countdown -= dt;
       if (this.race.countdown <= 0) { this.phase = 'running'; this.race.phase = 'running'; this.race.time = 0; }
     } else if (this.phase === 'running') {
-      this.race.time += dt; this.moveRockets(dt);
+      this.race.time += dt; this.moveRockets(dt); this.moveBananas();
       if (this.arena === 'practice') for (const [i, d] of this.dummies.entries()) { if (d.stunUntil <= this.race.time) Object.assign(d.car, dummyPose(i, this.race.time)); }
       if (this.arena === 'soccer') { this.soccer.tick(dt); if (this.phase !== 'running') return; if (this.soccer.checkTime()) return; }
       for (const [i, o] of this.openB) if (o.until <= this.race.time) this.openB.delete(i);
@@ -382,9 +408,10 @@ export class Room {
 
   sendState() {
     const order = this.standings(), rankOf = new Map(order.map((p, i) => [p.id, i + 1]));
-    const T = this.race.time, carsOf = [...order, ...this.dummies], cars = carsOf.map(p => [p.id, r1(p.car.x), r1(p.car.y), r2(p.car.heading), r1(p.car.vx), r1(p.car.vy), (p.stunUntil > T ? 1 : 0) | (p.boostUntil > T ? 2 : 0) | (p.car.finished ? 4 : 0) | (p.ramUntil > T || p.shieldUntil > T ? 8 : 0)]);
+    const T = this.race.time, carsOf = [...order, ...this.dummies], cars = carsOf.map(p => [p.id, r1(p.car.x), r1(p.car.y), r2(p.car.heading), r1(p.car.vx), r1(p.car.vy), (p.stunUntil > T ? 1 : 0) | (p.boostUntil > T ? 2 : 0) | (p.car.finished ? 4 : 0) | (p.ramUntil > T || p.shieldUntil > T ? 8 : 0) | (p.starUntil > T ? 16 : 0)]);
     const base = { t: 's', ph: this.phase, cd: r2(Math.max(0, this.race.countdown)), time: r2(this.race.time), cars, n: order.length,
-      bx: [...this.taken].filter(([, until]) => until > T).map(([id]) => id), rk: this.rockets.map(r => [r1(r.x), r1(r.y), r2(r.h)]),
+      bx: [...this.taken].filter(([, until]) => until > T).map(([id]) => id), bs: [...this.taken].filter(([, until]) => until > T && until - T <= ITEM.preview).map(([id]) => id),
+      bn: (this.bananas || []).map(b => [r1(b.x), r1(b.y)]), rk: this.rockets.map(r => [r1(r.x), r1(r.y), r2(r.h)]),
       ob: [...this.openB].map(([i, o]) => [i, o.by]), lim: this.endAt === null ? null : Math.max(0, Math.ceil(this.endAt - T)),
       ...(this.arena === 'soccer' ? this.soccer.stateFor() : {}) };
     const bal = new Map();

@@ -8,14 +8,14 @@
 //   Touch: c-btn  (◀ ▶ + GAS + BREMSE)  ·  c-pad (Pfeilblock wie auf der Tastatur + großer Item-Knopf)
 //          c-wheel (Lenkrad + GAS + BREMSE)  ·  c-finger (Fahrzeug fährt zum Finger, je weiter weg desto schneller)
 //   PC:    c-keys (Pfeiltasten)  ·  c-mouse (fährt zum Mauszeiger; links Gas, rechts Bremse, Mausrad-Klick Item)
-const MAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+const MAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', ShiftLeft: 'hb', ShiftRight: 'hb' };   // Umschalt = Handbremse (Drift)
 export const isTouch = () => matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 const has = c => document.body.classList.contains(c);
 const ingame = () => has('ingame') && !has('done');
 
 export function createInput(onAction) {
-  const k = { up: false, down: false, left: false, right: false };
-  const t = { up: false, down: false, left: false, right: false, wheel: 0 };
+  const k = { up: false, down: false, left: false, right: false, hb: false };
+  const t = { up: false, down: false, left: false, right: false, hb: false, wheel: 0 };
   const aim = { on: false, x: 0, y: 0, gas: false, brake: false };          // Maus/Finger
   const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
   addEventListener('keydown', e => {
@@ -27,7 +27,7 @@ export function createInput(onAction) {
   addEventListener('keyup', e => { if (MAP[e.code]) { k[MAP[e.code]] = false; e.preventDefault(); } if (e.code === 'Space' && has('soccer')) onAction('shootUp'); });
   let wheelTouch = null, aimTouch = null;
   const releaseAll = () => {
-    for (const x in k) k[x] = false; for (const x of ['up', 'down', 'left', 'right']) t[x] = false; t.wheel = 0;
+    for (const x in k) k[x] = false; for (const x of ['up', 'down', 'left', 'right', 'hb']) t[x] = false; t.wheel = 0;
     wheelTouch = null; aimTouch = null; aim.gas = aim.brake = false; if (!has('c-mouse')) aim.on = false;
     document.querySelectorAll('.tbtn.on').forEach(b => b.classList.remove('on'));
   };
@@ -60,6 +60,7 @@ export function createInput(onAction) {
       b.addEventListener('contextmenu', e => e.preventDefault()); document.body.appendChild(b);
     };
     mk('tl', '◀', 'left'); mk('tr', '▶', 'right'); mk('tg', 'GAS', 'up'); mk('tb', 'BREMSE / ZURÜCK', 'down');
+    mk('th', 'DRIFT', 'hb');                                                                        // Handbremse: in Kurven driften
     mk('pu', '▲', 'up'); mk('pd', '▼', 'down'); mk('pl', '◀', 'left'); mk('pr', '▶', 'right');        // Pfeilblock
 
     // Digitales Lenkrad: mit einem Finger drehen, springt beim Loslassen zurück
@@ -74,7 +75,7 @@ export function createInput(onAction) {
     const isCtl = el => !!el?.closest?.('button, #wheel, #board');
 
     const sync = e => {
-      const p = { up: false, down: false, left: false, right: false }; let seenWheel = false, seenAim = false;
+      const p = { up: false, down: false, left: false, right: false, hb: false }; let seenWheel = false, seenAim = false;
       for (const tc of e.touches) {
         if (wheelTouch && tc.identifier === wheelTouch.id) {
           seenWheel = true; let d = angOf(tc) - wheelTouch.a0; d = ((d + 540) % 360) - 180;
@@ -109,7 +110,7 @@ export function createInput(onAction) {
     const touchMode = has('touch');
     const steer = (k.right || t.right ? 1 : 0) - (k.left || t.left ? 1 : 0) + (touchMode && has('c-wheel') ? t.wheel : 0);
     const useAim = aim.on && (has('c-mouse') || (touchMode && has('c-finger')));
-    return { throttle: k.up || t.up ? 1 : 0, brake: k.down || t.down ? 1 : 0, steer: Math.max(-1, Math.min(1, steer)), handbrake: false,
+    return { throttle: k.up || t.up ? 1 : 0, brake: k.down || t.down ? 1 : 0, steer: Math.max(-1, Math.min(1, steer)), handbrake: !!(k.hb || t.hb),
       aim: useAim ? { x: aim.x, y: aim.y, mouse: has('c-mouse'), gas: aim.gas, brake: aim.brake } : null };
   };
   read.reset = releaseAll;                  // bei Rennstart/-ende: nichts aus dem letzten Rennen übernehmen

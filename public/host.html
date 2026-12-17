@@ -220,7 +220,7 @@ function frame(ts) {
   const view = { ppm, x: cx + (W / 2 - usableW / 2) / ppm, y: cy - (top + usableH / 2 - H / 2) / ppm, labelPx: Math.max(13, Math.min(22, H / 50)) };
   t.dummy.open = new Set((liveM.ob || []).map(o => o[0]));
   const balls = (liveM.balls || []).map(a => ({ id: a[0], x: a[1] + a[3] * Math.min((performance.now() - liveAt) / 1000, .3), y: a[2] + a[4] * Math.min((performance.now() - liveAt) / 1000, .3), carrier: a[5] }));
-  const sess = { me: t.dummy, race: { cars: t.cars }, boxes: t.course.boxes, taken: new Set(liveM.bx || []), rockets: liveM.rk || [], srk: liveM.srk || [], balls,
+  const sess = { me: t.dummy, race: { cars: t.cars }, boxes: t.course.boxes, taken: new Set(liveM.bx || []), soon: new Set(liveM.bs || []), bananas: liveM.bn || [], rockets: liveM.rk || [], srk: liveM.srk || [], balls,
     ballPos: b => { const c = b.carrier && t.cars.get(b.carrier); return c ? { x: c.x + Math.cos(c.heading) * 2.9, y: c.y + Math.sin(c.heading) * 2.9 } : b; }, openSet: new Set((liveM.ob || []).map(o => o[0])), bumpT: performance.now() < bumpUntil ? 1 : 0 };
   t.r.render(sess, null, view);
 }

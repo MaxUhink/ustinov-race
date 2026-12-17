@@ -67,6 +67,16 @@
   body.touch.swap .tg, body.touch.swap .tb { right: auto; left: 14px; }
   body.touch.swap .item { right: auto; left: calc(14px + min(22vw,110px) + 12px); }
   body.touch.swap.c-finger .item { left: 14px; }
+  /* Drift-Knopf (Handbremse) direkt über dem Item-Knopf, neben Gas/Bremse */
+  .th { display: none; right: calc(14px + min(22vw,110px) + 12px); bottom: calc(14px + 74px + 10px); width: 74px; height: 56px; font-size: 14px; }
+  body.touch.ingame:not(.soccer):not(.c-finger):not(.c-pad) .th { display: flex; }
+  body.touch.swap .th { right: auto; left: calc(14px + min(22vw,110px) + 12px); }
+  /* Fußball: Fähigkeiten-Knöpfe nicht mehr in der Mitte, sondern über dem Schuss-Knopf (rechter Daumen) */
+  body.touch.soccer.ingame #abBar { left: auto; transform: none; right: calc(14px + min(22vw,110px) + 12px); bottom: calc(14px + 80px + 10px); flex-direction: row-reverse; gap: 8px; }
+  body.touch.swap.soccer.ingame #abBar { right: auto; left: calc(14px + min(22vw,110px) + 12px); flex-direction: row; }
+  body.touch.c-pad.soccer.ingame #abBar { right: auto; left: 14px; bottom: calc(14px + 80px + 10px); flex-direction: row; }
+  body.touch.swap.c-pad.soccer.ingame #abBar { left: auto; right: 14px; flex-direction: row-reverse; }
+  body.touch.c-finger.soccer.ingame #abBar { right: 14px; }
   .item { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: 18px; width: 82px; height: 82px; border-radius: 50%; border: 4px solid #ffd54f; background: rgba(255,255,255,.9); color: #000; font-size: 40px; line-height: 1; cursor: pointer; touch-action: manipulation; box-shadow: 0 0 18px rgba(255,213,79,.7); display: none; }
   body.ingame .item { display: block; } body.solo .item { display: none !important; }
   /* Fußball und Übungsplatz */
