@@ -87,6 +87,8 @@ function setupControls() {
   const L = id => keyLabel(keyOf(id)[0]);
   const helpTxt = () => ($('help').innerHTML = kind === 'touch' ? '' : `${L('up')} Gas · ${L('down')} Bremse/Rückwärts · ${L('left')} ${L('right')} Lenken · ${L('item')} Item · ${L('hb')} Drift · ${L('respawn')} zurück zum Checkpoint`);
   helpTxt(); window.__helpTxt = helpTxt;
+  const itemLbl = () => { const e = document.querySelector('#itemBtn small'); if (e) e.textContent = kind === 'touch' ? 'Item' : L('item'); };
+  itemLbl(); const h0 = helpTxt; window.__helpTxt = () => { h0(); itemLbl(); };
 }
 function toggleSound() { const m = audio.toggle(); $('snd').textContent = m ? '🔇' : '🔊'; }
 $('snd').textContent = audio.muted ? '🔇' : '🔊'; $('snd').onclick = e => { toggleSound(); e.currentTarget.blur(); };   // blur: sonst löst die Leertaste den Knopf aus
@@ -112,7 +114,6 @@ function onFx(m) {
     else if (m.k === 'ramHit') { audio.hit(); toast(`🐏 ${m.who} weggerammt!`); }
     else if (m.k === 'blocked') toast('⭐ Rakete abgeprallt – der Stern schützt dich!');
     else if (m.k === 'blockedBy') toast(`⭐ ${m.who} hat einen Stern – Rakete wirkungslos!`);
-    else if (m.k === 'jump') { }
   } else if (m.t === 'fx') {
     if (m.k === 'boost') { audio.boost(); toast('⚡ Boost!'); }
     else if (m.k === 'ram') { audio.boost(); toast('🐏 Rammbock – 3 s lang alle wegschieben!'); }
@@ -419,6 +420,8 @@ function startOnline() {
   function onStart(m) {
     if (state.session && state.session.raceNo === m.no) return;           // erneute Verbindung während des Rennens
     state.podium?.stop(); state.podium = null;
+    if (document.body.classList.contains('layoutedit')) stopEdit();      // Rennen startet, während das Kind Knöpfe verschiebt: Editor schließen (sonst reagiert die Steuerung nicht)
+    document.getElementById('keysDone')?.onclick?.();                   // Tasten-Menü ebenso schließen
     const mode = m.mode || 'race';
     let course; try { course = mode === 'race' ? courseById(m.course, m.obstacles || 'mittel') : arenaById(mode); } catch (e) { return fail('Strecke konnte nicht gebaut werden: ' + e.message); }
     course.itemLevel = m.items || 'mittel';

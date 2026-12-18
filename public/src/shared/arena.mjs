@@ -56,8 +56,8 @@ export function buildArena(kind) {
         const s = team === 'r' ? -1 : 1, col = Math.floor(i / 5), row = i % 5;
         return { x: s * (24 + col * 14), y: (row - 2) * 18, heading: s < 0 ? 0 : Math.PI };
       }
-      const col = i % 8, row = Math.floor(i / 8);         // Übungsplatz: Reihen am oberen Rand
-      return { x: -42 + col * 12, y: hw - 10 - row * 9, heading: 0 };
+      const col = i % 8, row = Math.floor(i / 8);         // Übungsplatz: nebeneinander (6 m), weitere Reihen dahinter – niemand steht vor einem anderen Auto
+      return { x: -40 - row * 8, y: hw - 8 - col * 6, heading: 0 };
     }
   };
   return { world, course };

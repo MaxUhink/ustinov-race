@@ -20,7 +20,7 @@
   - Sprung (🦘, 0,8 s, danach 2 s Pause): über andere Autos hinweg, springende Autos berühren Ball und Gegner nicht.
   - Fähigkeiten ohne Abklingzeit, aber mit je 2 Ladungen (PC zusätzlich Tasten 1/2/3): ⚡ Boost 3 s · 🚀 zielsuchende Rakete (trifft nur Gegner, 1 s Schleudern) · 🛡️ Schild 3 s (Gegner werden weggeschubst). Aufladestationen (6, punktsymmetrisch: je zwei pro Fähigkeit, Ecken und Seitenmitten) laden die zugehörige Fähigkeit im Stand auf (+1 pro Sekunde).
   - Mitspieler berühren sich nicht, Gegner prallen leicht ab. Lehrkraft: ⚽ + / − Ball (Meldung an alle); nach jedem Tor wieder genau ein Ball.
-- **🏟️ Übungsplatz** – gemeinsam frei fahren, alle Item-Sorten (erscheinen nach 2 s wieder), Pylonen-Slalom und drei Übungsautos als Ziele. Beenden führt direkt zurück zur Lobby. Zusätzlich kann jedes Kind in der Lobby „Solange üben“ wählen (nur im eigenen Browser) – beim Start geht es automatisch ins Spiel.
+- **🏟️ Übungsplatz** – gemeinsam frei fahren, alle Item-Sorten (erscheinen nach 2 s wieder), Pylonen-Slalom und drei Übungsautos als Ziele. Aufstellung nebeneinander, damit niemand den anderen blockiert. Beenden führt direkt zurück zur Lobby. Zusätzlich kann jedes Kind in der Lobby „Solange üben“ wählen (nur im eigenen Browser) – beim Start geht es automatisch ins Spiel.
 
 ## Strecken
 Kurz (~0,9 km) · Mittel (~1,3 km) · Lang (~2,5 km) · Kurvig: Ecken & Schikanen (~1,1 km) · Kurven-Marathon (~2 km).
@@ -28,7 +28,7 @@ Definiert in `public/src/shared/config.mjs` (`COURSES`: Startstraße zuerst, dan
 Checkpoints müssen in Reihenfolge durchfahren werden; bis zu zwei verpasste Checkpoints werden verziehen, die Ziellinie nie. Abzweigende Nebenstraßen, die irgendwohin führen, sind nach spätestens 60 m mit PUG-Hindernissen gesperrt (mind. 14 m von der Kreuzung entfernt); reine Sackgassen bleiben offen. Fuß-, Rad- und Feldwege sind nur Deko (befahrbar wie Wiese, also langsam). **Wer eine Absperrung berührt, öffnet sie für 3 s für alle anderen** (blinkt durchsichtig) – die Verfolger können dann überholen.
 
 ## Steuerung (in der Lobby wählbar)
-- **PC, Pfeiltasten:** ↑ Gas · ↓ Bremse, dann rückwärts · ← → Lenken · Leertaste Item. Alle anderen Tasten haben keine Funktion. ↺-Knopf oben rechts: zurück zum letzten Checkpoint.
+- **PC, Tastatur:** ↑ Gas · ↓ Bremse, dann rückwärts · ← → Lenken · Leertaste Item · Umschalt Drift · R zurück zum Checkpoint. Alle Tasten lassen sich in der Lobby unter „⌨️ Tasten belegen“ ändern (wird im Browser gespeichert). ↺-Knopf oben rechts: zurück zum letzten Checkpoint.
 - **PC, Maus:** Das Fahrzeug lenkt zum Mauszeiger · linke Taste Gas · rechte Taste Bremse/rückwärts · Mausrad-Klick Item (Pfeiltasten gehen zusätzlich).
 - **Handy/iPad:** Tasten (◀ ▶ + Gas/Bremse) · Pfeilblock wie auf der Tastatur + großer Item-Knopf · Lenkrad + Gas/Bremse · Finger (Fahrzeug fährt zum Finger, je weiter weg desto schneller; Finger kurz hinter dem Fahrzeug = rückwärts). „Seiten tauschen“ spiegelt die Anordnung. Querformat empfohlen.
 - Touch-Zustand wird bei jeder Berührung aus allen aufliegenden Fingern neu berechnet: nichts bleibt hängen, kein Browser-Zoom im Spiel.
