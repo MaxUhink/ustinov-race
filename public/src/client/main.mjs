@@ -5,6 +5,8 @@ import { LocalSession, NetSession, PracticeSession } from './session.mjs';
 import { buildArena } from '../shared/arena.mjs';
 import { createInput, aimToInput, isTouch, ACTIONS, keyOf, setKey, resetKeys, keyLabel } from './input.mjs';
 import { applyLayout, startEdit, stopEdit } from './layout.mjs';
+import { zoom } from './zoom.mjs';
+import { TEAM_NAME, TEAM_COLOR } from '../shared/teams.mjs';
 import { createRenderer } from './render.mjs';
 import { createMinimap } from './minimap.mjs';
 import { loadMap } from './mapsource.mjs';
@@ -39,6 +41,7 @@ async function boot() {
     if (a === 'jump') jump();
     if (a === 'shootDown') shootDown(); if (a === 'shootUp') shootUp();
     if (a.startsWith?.('ab:')) ability(a.slice(3));
+    if (a === 'zoomIn') zoomStep(1); if (a === 'zoomOut') zoomStep(-1);
   });
   setupControls(); setupSoccerUi();
   window.__readInput = state.readInput;
@@ -90,6 +93,11 @@ function setupControls() {
   const itemLbl = () => { const e = document.querySelector('#itemBtn small'); if (e) e.textContent = kind === 'touch' ? 'Item' : L('item'); };
   itemLbl(); const h0 = helpTxt; window.__helpTxt = () => { h0(); itemLbl(); };
 }
+// Ansicht näher/weiter (alle Modi): Knöpfe ＋/－ und Tasten + / -
+const ZNAME = { '-2': 'Vogelperspektive', '-1': 'weiter weg', 0: 'Standard', 1: 'näher', 2: 'Ich-Perspektive (aus dem Auto)' };
+function zoomStep(d) { const z0 = zoom.get(); zoom.step(d); if (zoom.get() !== z0) toast('🔍 Ansicht: ' + (state.renderer?.is3d === false && zoom.get() === 2 ? 'ganz nah' : ZNAME[zoom.get()])); }
+zoom.on(z => { $('zoomIn').classList.toggle('max', z >= 2); $('zoomOut').classList.toggle('max', z <= -2); });
+for (const [id, d] of [['zoomIn', 1], ['zoomOut', -1]]) $(id).onclick = e => { zoomStep(d); e.currentTarget.blur(); };
 function toggleSound() { const m = audio.toggle(); $('snd').textContent = m ? '🔇' : '🔊'; }
 $('snd').textContent = audio.muted ? '🔇' : '🔊'; $('snd').onclick = e => { toggleSound(); e.currentTarget.blur(); };   // blur: sonst löst die Leertaste den Knopf aus
 const snd = { cd: null, ph: null, lap: 0, fin: false };
@@ -104,7 +112,7 @@ let toastT = null;
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.add('hidden'), 2200); }
 function onFx(m) {
   if (m.t === 'ev') {
-    if (m.k === 'pick') { audio.pick(); toast(`${m.surprise ? '❓ Überraschung: ' : ''}${ITEMS[m.item].icon} ${ITEMS[m.item].name}  –  ${document.body.classList.contains('touch') ? 'Knopf drücken' : document.body.classList.contains('c-mouse') ? 'Mausrad klicken' : keyLabel(keyOf('item')[0]) + ' drücken'}`); }
+    if (m.k === 'pick') { audio.pick(); toast(`${m.replaced && ITEMS[m.replaced] ? ITEMS[m.replaced].icon + ' → ' : ''}${m.surprise ? '❓ Überraschung: ' : ''}${ITEMS[m.item].icon} ${ITEMS[m.item].name}  –  ${document.body.classList.contains('touch') ? 'Knopf drücken' : document.body.classList.contains('c-mouse') ? 'Mausrad klicken' : keyLabel(keyOf('item')[0]) + ' drücken'}`); }
     else if (m.k === 'notarget') toast('🚀 Niemand vor dir!');
     else if (m.k === 'rammed') { audio.hit(); toast(m.soccer ? `🛡️ ${m.by} hat dich weggeschubst!` : `🐏 ${m.by} hat dich weggerammt!`); }
     else if (m.k === 'msg') { if (m.big) { audio.reveal(); bigMsg(m.text, 3500); } else toast(m.text); }
@@ -243,23 +251,26 @@ function tickGame(dt) {
   }
   s.update(dt, done ? { throttle: 0, brake: 1, steer: 0, handbrake: true } : inp); if (s.mode !== 'sandbox') sounds(race, car); if (s.boxes) { updateItemUi(s); if (!course.arena) drawBoard(s); }
   if (s.mode === 'soccer') updateSoccerUi(s);
-  if (done) state.renderer.render(s, null, overviewView(course)); else { state.renderer.render(s); state.drawMini(car, state.renderer.angle(), s); }
+  const vc = s.viewCar || car;           // Staffel: Wartende sehen ihr Team fahren
+  if (done) state.renderer.render(s, null, overviewView(course)); else { state.renderer.render(s); state.drawMini(vc, state.renderer.angle(), s); }
   if (!course.arena) {                                  // aktuelle Straße (kleine Anzeige oben in der Mitte)
     const nowT = performance.now();
-    if (nowT > (tickGame._st || 0)) { tickGame._st = nowT + 250; const nm = state.world.streetAt?.(car.x, car.y) || ''; if (nm !== tickGame._nm) { tickGame._nm = nm; setText($('street'), nm ? '📍 ' + nm : ''); $('street').classList.toggle('hidden', !nm); } }
+    if (nowT > (tickGame._st || 0)) { tickGame._st = nowT + 250; const nm = state.world.streetAt?.(vc.x, vc.y) || ''; if (nm !== tickGame._nm) { tickGame._nm = nm; setText($('street'), nm ? '📍 ' + nm : ''); $('street').classList.toggle('hidden', !nm); } }
   }
   if (course.arena) return arenaHud(s, car);
   const lapNow = Math.min(car.lap + 1, race.laps);
   const t = race.phase === 'running' ? race.time - car.lapStart : 0;
-  const rank = s.rank ? `<div>Platz ${s.rank} / ${s.total}<small>${race.cars.size} Fahrer</small></div>` : '';
+  const rl = s.relay, tn = rl ? `<span class="dot" style="display:inline-block;vertical-align:middle;background:${TEAM_COLOR[rl.k]}"></span> Team ${TEAM_NAME[rl.k]}` : '';
+  const rank = rl ? `<div>Team-Platz ${s.rank} / ${s.total}<small>${tn} · Teil ${Math.min(rl.leg + 1, rl.K)} / ${rl.K}</small></div>` : s.rank ? `<div>Platz ${s.rank} / ${s.total}<small>${race.cars.size} Fahrer</small></div>` : '';
+  const relayLine = !rl || car.finished ? '' : rl.bench ? `<div class="bal up">⏳ ${String(race.cars.get(rl.drv)?.name || '?').replace(/[<>&]/g, '')} fährt für euer Team. ${rl.next !== undefined ? `Du übernimmst Teil ${rl.next + 1} an Checkpoint ${rl.at === 0 ? 'Start/Ziel' : rl.at}.` : 'Dein Teil ist geschafft – feuere dein Team an!'}</div>` : `<div class="bal up">🏃 Du fährst Teil ${rl.leg + 1} von ${rl.K}</div>`;
   setHTML($('hud'), rank +
     `<div>Runde ${car.finished ? race.laps : lapNow} / ${race.laps}<small>Checkpoint ${car.next === 0 ? course.gates.length : car.next} / ${course.gates.length}</small></div>` +
     `<div>Zeit ${fmt(car.finished ? car.finished.time : t)}<small>Beste Runde ${fmt(car.best)}</small></div>` +
     `<div>${Math.round(Math.abs(car.speed) * 3.6)} km/h<small>${['Straße', 'Gehweg: etwas langsamer', 'Grünstreifen: langsamer', '⚠ Wiese: sehr langsam'][car.surf ?? (car.onRoad ? 0 : 3)]}</small></div>` +
-    (s.limit != null && !car.finished ? `<div class="bal down">⏱️ Rennende in ${s.limit} s</div>` : '') +
+    relayLine + (s.limit != null && !car.finished ? `<div class="bal down">⏱️ Rennende in ${s.limit} s</div>` : '') +
     (s.hunt ? (s.hunt === s.localId ? '<div class="bal down">⚠️ Du bist weit vorn – alle jagen dich!</div>' : '<div class="bal up">🎯 Weit enteilt! Jede Box gibt jetzt eine Spitzen-Rakete</div>') : '') +
     (car.bal > 1 ? '<div class="bal up">🐇 Aufholjagd +30 %</div>' : car.bal < 1 ? '<div class="bal down">🐢 Führungs-Bremse −10 %</div>' : ''));
-  setText($('center'), race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'LOS!' : (car.finished ? (solo ? `🏁 Im Ziel – ${fmt(car.finished.time)}! Für eine neue Fahrt die Seite neu laden.` : `🏁 Im Ziel – Platz ${car.finished.place}! Die anderen fahren noch …`) : '')));
+  setText($('center'), race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'LOS!' : (car.finished ? (solo ? `🏁 Im Ziel – ${fmt(car.finished.time)}! Für eine neue Fahrt die Seite neu laden.` : (rl ? `🏁 Team ${TEAM_NAME[rl.k]} im Ziel – Platz ${car.finished.place}!` : `🏁 Im Ziel – Platz ${car.finished.place}! Die anderen fahren noch …`)) : '')));
 }
 
 function arenaHud(s, car) {
@@ -335,26 +346,27 @@ function startOnline() {
     $('cnt').textContent = lobbyMsg.players.length;
     $('plist').innerHTML = lobbyMsg.players.map(p => `<li class="${p.on ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${KINDS[p.kind]?.icon || ''} ${p.name.replace(/[<>&]/g, '')}</li>`).join('');
     const busy = lobbyMsg.phase !== 'lobby';
-    const st = lobbyMsg.settings, soccer = st.mode === 'soccer', teams = soccer || (st.mode === 'race' && st.teamRace);
+    const st = lobbyMsg.settings, soccer = st.mode === 'soccer', teams = soccer || (st.mode === 'race' && (st.teamRace || st.relay));
     $('waitTitle').textContent = busy ? 'Siegerehrung läuft' : 'Warte auf den Start';
     drawTeams(teams, st);
     if (!busy && st.mode !== 'race') { $('waitInfo').textContent = soccer ? `⚽ Fußball im Ustinov-Stadion · ${st.endType === 'zeit' ? st.endValue + ' Minuten' : 'bis ' + st.endValue + ' Tore'} – die Lehrkraft startet gleich.` : '🏟️ Gemeinsamer Übungsplatz – die Lehrkraft startet gleich.'; return; }
-    $('waitInfo').textContent = busy ? 'Gleich geht es mit dem nächsten Rennen weiter.' : `${st.teamRace ? '🔴🔵 Team-Rennen · ' : ''}Strecke: ${courses.find(c => c.id === lobbyMsg.settings.course)?.label || lobbyMsg.settings.course} · ${lobbyMsg.settings.laps} Runden – die Lehrkraft startet, sobald alle da sind.`;
+    $('waitInfo').textContent = busy ? 'Gleich geht es mit dem nächsten Rennen weiter.' : `${st.relay ? '🏃 Staffel · ' : st.teamRace ? '🔴🔵 Team-Rennen · ' : ''}Strecke: ${courses.find(c => c.id === lobbyMsg.settings.course)?.label || lobbyMsg.settings.course} · ${lobbyMsg.settings.laps} Runden – die Lehrkraft startet, sobald alle da sind.`;
   };
-  // Fußball-Teams in der Lobby: beitreten (bei „Selbst wählen“), Tauschanfrage an Spieler des anderen Teams
-  const drawTeams = (soccer, st) => {
-    $('teamBox').classList.toggle('hidden', !soccer); if (!soccer) return;
-    const me = lobbyMsg.players.find(p => p.id === state.myId), my = me?.team || null;
+  // Teams in der Lobby (Fußball, Team-Rennen, Staffel): beitreten (bei „Selbst wählen“), Tauschanfrage an Spieler eines anderen Teams
+  const drawTeams = (on, st) => {
+    $('teamBox').classList.toggle('hidden', !on); if (!on) return;
+    const me = lobbyMsg.players.find(p => p.id === state.myId), my = me?.team || null, teams = lobbyMsg.teams?.length ? lobbyMsg.teams : [{ k: 'r', name: 'Rot', color: '#e53935' }, { k: 'b', name: 'Blau', color: '#1e88e5' }];
+    const relay = st.mode === 'race' && st.relay;
+    $('teamTitle').textContent = relay ? `🏃 Staffel-Teams (je ca. ${lobbyMsg.relaySize} Personen)` : st.mode === 'soccer' ? '⚽ Teams' : '🔴🔵 Teams';
+    const canChoose = st.teamMode === 'wahl' && !my;
     const col = t => lobbyMsg.players.filter(p => p.team === t).map(p => `<li class="${p.id === state.myId ? 'me' : ''}">${KINDS[p.kind]?.icon || ''} ${p.name.replace(/[<>&]/g, '')}${my && t !== my && p.id !== state.myId ? ` <button class="btn small grey" data-swap="${p.id}">⇄ tauschen?</button>` : ''}</li>`).join('') || '<li class="muted">noch niemand</li>';
-    $('teamR').innerHTML = col('r'); $('teamB').innerHTML = col('b');
+    $('teamCols').innerHTML = teams.map(t => `<div class="tcol" style="background:${t.color}40;border:2px solid ${t.color}"><b>Team ${t.name}</b><ul>${col(t.k)}</ul>${canChoose ? `<button class="btn small" data-join="${t.k}" style="background:${t.color};color:#fff">${t.name} beitreten</button>` : ''}</div>`).join('');
     const none = lobbyMsg.players.filter(p => !p.team);
     $('teamNone').textContent = none.length ? 'Noch ohne Team: ' + none.map(p => p.name).join(', ') : '';
-    const canChoose = st.teamMode === 'wahl' && !my;
-    $('joinR').classList.toggle('hidden', !canChoose); $('joinB').classList.toggle('hidden', !canChoose);
-    $('teamHint').textContent = st.teamMode === 'zufall' ? 'Die Teams werden zufällig eingeteilt.' : st.teamMode === 'lehrer' ? 'Die Lehrkraft teilt die Teams ein.' : my ? 'Du bist im Team. Tauschen geht nur, wenn der andere zustimmt.' : 'Wähle dein Team! Danach ist es fest.';
+    $('teamHint').textContent = (relay ? 'Jede Person fährt einen Teil der Strecke und übergibt am Checkpoint an die nächste aus dem Team. ' : '') + (st.teamMode === 'zufall' ? 'Die Teams werden zufällig eingeteilt.' : st.teamMode === 'lehrer' ? 'Die Lehrkraft teilt die Teams ein.' : my ? 'Du bist im Team. Tauschen geht nur, wenn der andere zustimmt.' : 'Wähle dein Team! Danach ist es fest.');
     $('teamBox').querySelectorAll('[data-swap]').forEach(b => b.onclick = () => net.send({ t: 'swapreq', id: +b.dataset.swap }));
+    $('teamBox').querySelectorAll('[data-join]').forEach(b => b.onclick = () => net.send({ t: 'team', team: b.dataset.join }));
   };
-  $('joinR').onclick = () => net.send({ t: 'team', team: 'r' }); $('joinB').onclick = () => net.send({ t: 'team', team: 'b' });
   $('sbBtn').onclick = () => startSandbox();
   // ⌨️ Tasten belegen (PC) und 🧩 Tasten verschieben (Touch)
   const keysList = $('keysList'); let listening = null;
@@ -391,7 +403,7 @@ function startOnline() {
       case 'kicked': joined = false; token = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('ur-token', token); $('joinErr').textContent = 'Du wurdest von der Lehrkraft entfernt.'; toLobby(); break;
       case 'error': $('joinErr').textContent = m.msg; break;
       case 'swapreq': {
-        const box = $('swapBox'); box.querySelector('p').textContent = `${m.name} (Team ${m.team === 'r' ? 'Rot' : 'Blau'}) möchte mit dir das Team tauschen.`; box.classList.remove('hidden');
+        const box = $('swapBox'); box.querySelector('p').textContent = `${m.name} (Team ${({ r: 'Rot', b: 'Blau', g: 'Grün', y: 'Gelb', v: 'Lila', o: 'Orange', t: 'Türkis', p: 'Pink', n: 'Braun', s: 'Grau' })[m.team] || ''}) möchte mit dir das Team tauschen.`; box.classList.remove('hidden');
         const ans = ok => { box.classList.add('hidden'); net.send({ t: 'swapans', from: m.from, ok }); };
         $('swapYes').onclick = () => ans(true); $('swapNo').onclick = () => ans(false); break;
       }

@@ -119,3 +119,8 @@ Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 
 - Aufhol-Item 🌠 (nur für die letzten ~10 %, mindestens 1 Person): setzt auf etwa Platz 5. Liegt der Führende ≥ 30 % einer Runde vor Platz 2, finden alle anderen 🎯 Spitzen-Rakete (3 s Stopp).
 - Lehrkraft: Fahrzeugtempo 80–120 % und „Autos berühren sich / gehen durch“ in der Lobby.
 - Tasten belegen (PC) bzw. Knöpfe verschieben (Touch) im Steuerungs-Menü; Straßenname oben, Routen-Straßennamen und Schulschild schweben in der Luft (3D).
+
+## Staffel, Ansicht, Items
+- **🏃 Staffel** (Rennleitung → Rennen → „Staffel“): mehrere Teams mit eigener Farbe (bis zu 10). Teamgröße 3, 4, 5 oder automatisch (kurz 3, mittel 4, sonst 5); daraus ergibt sich die Zahl der Teams. Einteilung zufällig, selbst wählen (mit Tauschanfragen) oder durch die Lehrkraft (Team-Punkt in der Spielerliste antippen). Die Gesamtstrecke (Runden × Checkpoints) wird in gleich lange Teile geteilt; am Checkpoint übergibt man an die nächste Person, die dort mit Schwung startet. Wartende sind nicht auf der Strecke, ihre Kamera folgt dem eigenen Team. Kleinere Teams: eine Person fährt zwei Teile. Fällt der Fahrer aus, übernimmt nach 3 s die nächste Person. Wertung nach Teams (geht nicht in die Einzel-Gesamtwertung ein).
+- **Ansicht ＋/－** (alle Modi, PC auch Tasten + und -): zwei Stufen weiter weg (3D: höher, bis zur Vogelperspektive) und zwei näher (3D: zweite Stufe = Ich-Perspektive aus dem Auto). In 3D rückt die Kamera vor Hauswände, wenn eine zwischen Auto und Kamera liegt.
+- **Items:** Eine neue Blase ersetzt das gehaltene Item; dieselbe Sorte bleibt für andere liegen.

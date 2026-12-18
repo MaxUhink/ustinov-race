@@ -101,7 +101,7 @@
   #bigmsg .goal { font-size: 44px; } #bigmsg .goal.r { color: #ff6b66; } #bigmsg .goal.b { color: #64b5f6; } #bigmsg .sc { font-size: 40px; }
   #sbBack { position: fixed; z-index: 9; left: 50%; transform: translateX(-50%); top: 56px; width: auto; }
   #swapBox { position: fixed; z-index: 45; left: 50%; top: 30%; transform: translateX(-50%); background: #fff; color: #1b2a3d; padding: 16px 20px; border-radius: 16px; font: 700 16px system-ui, Arial; box-shadow: 0 10px 40px rgba(0,0,0,.5); text-align: center; }
-  .teams { display: flex; gap: 10px; } .tcol { flex: 1; border-radius: 12px; padding: 8px; } .tcol.r { background: rgba(229,57,53,.25); } .tcol.b { background: rgba(30,136,229,.25); }
+  .teams { display: flex; flex-wrap: wrap; gap: 10px; } .teams .tcol { min-width: 130px; } .tcol { flex: 1; border-radius: 12px; padding: 8px; } .tcol.r { background: rgba(229,57,53,.25); } .tcol.b { background: rgba(30,136,229,.25); }
   .tcol ul { list-style: none; padding: 0; margin: 6px 0; } .tcol li { padding: 2px 0; font-weight: 700; } .tcol li.me { color: #ffd54f; } .tcol li .btn.small { width: auto; padding: 2px 6px; font-size: 11px; margin: 0 0 0 4px; }
   .item small { display: block; font: 800 11px system-ui; color: #444; margin-top: 2px; }
   .item.off { border-color: #6b7785; box-shadow: none; filter: grayscale(1); opacity: .5; cursor: default; }
@@ -116,6 +116,8 @@
   body.touch #board { left: 8px; right: auto; top: 124px; bottom: 122px; width: 118px; }
   body.touch.swap #board { left: auto; right: 8px; top: 140px; }
   .sndbtn { display: none; } body.ingame .sndbtn { display: block; }
+  .zbtn { position: fixed; top: 8px; z-index: 25; width: 46px; font: 900 24px system-ui, Arial; padding: 3px 0; border-radius: 12px; border: 0; background: rgba(0,0,0,.55); color: #fff; cursor: pointer; } .zbtn.max { opacity: .4; }
+  body.touch .zbtn { left: auto !important; right: 14px; } body.touch #zoomIn { top: 122px; } body.touch #zoomOut { top: 174px; }
   body.touch #snd { left: auto !important; right: 14px; transform: none !important; top: 70px !important; }
   #rotHint { display: none; position: fixed; z-index: 8; left: 50%; top: 28%; transform: translateX(-50%); background: rgba(10,18,28,.8); color: #fff; font: 800 15px system-ui, Arial; padding: 6px 12px; border-radius: 12px; pointer-events: none; white-space: nowrap; }
   @media (orientation: portrait) { body.touch.ingame:not(.done) #rotHint { display: block; } }
@@ -141,7 +143,7 @@
   #jumpBtn { display: none; position: fixed; z-index: 6; width: 76px; height: 76px; border-radius: 50%; border: 4px solid #fff; background: rgba(10,18,28,.6); color: #fff; font-size: 28px; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; touch-action: none; padding: 0; }
   #jumpBtn small { font: 800 11px system-ui, Arial; } #jumpBtn.cool { opacity: .45; }
   body.soccer.ingame #jumpBtn { display: flex; }
-  body:not(.touch) #jumpBtn { right: 360px; bottom: 14px; }
+  body:not(.touch) #jumpBtn { right: 260px; bottom: 122px; }        /* PC: über dem Schuss-Knopf (sonst deckt er die Fähigkeiten ab) */
   body.touch #jumpBtn { right: calc(14px + min(22vw,110px) + 12px + 80px + 10px); bottom: 14px; }
   body.touch.swap #jumpBtn { right: auto; left: calc(14px + min(22vw,110px) + 12px + 80px + 10px); }
   body.touch.c-finger #jumpBtn { right: calc(14px + 80px + 10px); } body.touch.swap.c-finger #jumpBtn { right: auto; left: calc(14px + 80px + 10px); }
@@ -168,7 +170,7 @@
   <div class="mentor"><img src="assets/ustinov.jpg" alt="Sir Peter Ustinov"><div class="bubble"><div id="quote"></div><small>Sir Peter Ustinov (1921–2004), Namensgeber unserer Schule · augenzwinkernder Spielgruß, kein echtes Zitat</small></div></div>
   <div id="motto" class="motto"></div>
   <details class="infobox"><summary>🎁 Items und Effekte auf der Strecke – kurz erklärt</summary>
-    <p class="muted" style="margin:6px 0">Blasen am Straßenrand einsammeln, dann mit dem Item-Knopf (PC: Leertaste) einsetzen. Man trägt immer nur ein Item: Weitere Blasen bleiben liegen, bis es eingesetzt ist.</p>
+    <p class="muted" style="margin:6px 0">Blasen am Straßenrand einsammeln, dann mit dem Item-Knopf (PC: Leertaste) einsetzen. Man trägt immer nur ein Item: Eine neue Blase ersetzt das alte (dieselbe Sorte bleibt für andere liegen).</p>
     <ul>
       <li><b>⚡ Boost</b> – 3 s lang deutlich schneller.</li>
       <li><b>🚀 Rakete</b> – fliegt zum nächsten Fahrzeug vor dir und lässt es 1 s schleudern. Ist niemand vor dir, behältst du sie.</li>
@@ -198,9 +200,8 @@
   <div id="waitBox" class="hidden">
     <h1 id="waitTitle">Warte auf den Start</h1><p id="waitInfo">Die Lehrkraft startet das Rennen, sobald alle da sind.</p>
     <button id="sbBtn" class="btn grey">🏟️ Solange üben: Übungsplatz</button>
-    <div id="teamBox" class="hidden"><h2>⚽ Teams</h2><p id="teamHint" class="muted"></p>
-      <div class="teams"><div class="tcol r"><b>Team Rot</b><ul id="teamR"></ul><button id="joinR" class="btn small red hidden">Rot beitreten</button></div>
-      <div class="tcol b"><b>Team Blau</b><ul id="teamB"></ul><button id="joinB" class="btn small hidden" style="background:#1e88e5;color:#fff">Blau beitreten</button></div></div>
+    <div id="teamBox" class="hidden"><h2 id="teamTitle">⚽ Teams</h2><p id="teamHint" class="muted"></p>
+      <div class="teams" id="teamCols"></div>
       <p id="teamNone" class="muted"></p></div>
     <h2>Dein Name und Farbe</h2><input id="nameIn2" type="text" maxlength="14" autocomplete="off"><div id="swatches2" class="swatches" style="margin-top:10px"></div>
     <div id="kinds2" class="kinds" style="margin-top:10px"></div>
@@ -217,7 +218,9 @@
   <h1>⌨️ Tasten belegen</h1><p class="muted">Auf eine Aktion tippen, dann die neue Taste drücken. Esc bricht ab. Deine Wahl wird in diesem Browser gespeichert.</p>
   <div id="keysList"></div><div class="row" style="margin-top:10px"><button id="keysReset" class="btn grey small" style="margin:0">Standard</button><button id="keysDone" class="btn small" style="margin:0">Fertig</button></div></div></div>
 <div id="podium" class="panel hidden"></div>
-<button id="snd" class="sndbtn" style="position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:25;font-size:22px;padding:4px 10px;border-radius:12px;border:0;background:rgba(0,0,0,.55);color:#fff;cursor:pointer">🔊</button>
+<button id="snd" class="sndbtn" style="position:fixed;left:calc(50% - 34px);transform:translateX(-50%);top:8px;z-index:25;font-size:22px;padding:4px 10px;border-radius:12px;border:0;background:rgba(0,0,0,.55);color:#fff;cursor:pointer">🔊</button>
+<button id="zoomOut" title="Ansicht weiter weg" aria-label="Ansicht weiter weg" class="sndbtn zbtn" style="left:calc(50% + 14px)">－</button>
+<button id="zoomIn" title="Ansicht näher" aria-label="Ansicht näher" class="sndbtn zbtn" style="left:calc(50% + 66px)">＋</button>
 <div id="board" class="hidden"></div>
 <button id="itemBtn" data-lay="item" class="item off" aria-label="Item einsetzen"><span id="itemIcon">·</span><small>Leertaste</small></button>
 <div id="street" class="hidden"></div>

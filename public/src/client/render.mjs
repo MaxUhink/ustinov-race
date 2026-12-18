@@ -1,4 +1,5 @@
 // Canvas-Rendering. Alle Zeichnungen in Weltmeter-Koordinaten (Kamera = Transform).
+import { zoom } from './zoom.mjs';
 import { hopOf } from './session.mjs';
 import { soccerStations, STATION_R } from '../shared/arena.mjs';
 import { CAR, PHYS, ROAD_STYLE, ROAD_WIDTH, DEFAULT_ROAD_WIDTH } from '../shared/config.mjs';
@@ -16,6 +17,7 @@ const COL = {
   casing: '#4a4d52', building: '#c9bcab', buildingEdge: '#8b7c6a', schoolB: '#f08a3c', schoolBEdge: '#9c4a10'
 };
 
+const ZOOM2D = { '-2': 0.45, '-1': 0.68, 0: 1, 1: 1.45, 2: 2.1 };
 export function createRenderer(canvas, world, course) {
   const ctx = canvas.getContext('2d');
   const cam = { x: 0, y: 0, ppm: 8 };
@@ -163,12 +165,12 @@ export function createRenderer(canvas, world, course) {
   }
   function render(session, hudInfo, view) {
     adapt(view);
-    const dpr = resize(), car = session.me;
+    const dpr = resize(), car = session.viewCar || session.me;
     // Kamera: folgt dem Auto, Zoom nimmt mit Tempo ab
     if (view) { cam.x = view.x; cam.y = view.y; cam.ppm = view.ppm; cam.init = true; }       // Tafel-Ansicht: feste Kamera über der ganzen Strecke
     else {
       const sp = Math.min(Math.hypot(car.vx, car.vy) / PHYS.maxSpeed, 1);
-      const targetPpm = (innerHeight / (80 + 55 * sp));
+      const targetPpm = (innerHeight / (80 + 55 * sp)) * ZOOM2D[zoom.get()];
       cam.ppm += (targetPpm - cam.ppm) * 0.05;
       const lx = car.x + car.vx * 0.35, ly = car.y + car.vy * 0.35;
       cam.x += (lx - cam.x) * 0.15; cam.y += (ly - cam.y) * 0.15;
@@ -415,10 +417,11 @@ export function createRenderer(canvas, world, course) {
       const sc = Math.max(1, 22 / (CAR.length * cam.ppm));       // Fahrzeuge vergrößert, damit man sie auf der Tafel erkennt
       for (const c of session.race.cars.values()) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false, sc, view.labelPx || 15);
     } else {
-      for (const c of session.race.cars.values()) if (c !== session.me && c.x > vx0 - 6 && c.x < vx1 + 6 && c.y > vy0 - 6 && c.y < vy1 + 6) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false);
-      drawMine(session.me);
-      drawCar(session.me, session.me.color || '#e53935', session.me.name ?? '', true);
-      drawMineTag(session.me);
+      for (const c of session.race.cars.values()) if (c !== car && !(c.flags & 128) && !c.benched && c.x > vx0 - 6 && c.x < vx1 + 6 && c.y > vy0 - 6 && c.y < vy1 + 6) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false);
+      const own = car === session.me;             // Staffel: Kamera auf dem Team-Auto – dann ohne „DU“-Markierung
+      if (own) drawMine(car);
+      drawCar(car, car.color || '#e53935', car.name ?? '', own);
+      if (own) drawMineTag(car);
     }
 
     if (session.balls) for (const b of session.balls) { const q = session.ballPos(b); drawBall(q.x, q.y); }

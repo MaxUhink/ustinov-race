@@ -13,10 +13,12 @@ room.message(host, { t: 'setup', course: 'kurz', laps: 1 });
 room.message(host, { t: 'start' }); room.tick(4); room.tick(0.1);
 const [A, B] = [...room.players.values()];
 const evs = (c, k) => c.q.filter(m => m.k === k);
-// Box einsammeln, zweite Box überschreibt nicht
+// Box einsammeln, zweite Box ersetzt das Item
 const b1 = room.boxes.find(b => b.type === 'boost'), b2 = room.boxes.find(b => b.type === 'rocket');
 room.pickups(A, b1.x, b1.y); ok(A.item === 'boost', 'Box eingesammelt');
-room.pickups(A, b2.x, b2.y); ok(A.item === 'boost' && !(room.taken.get(b2.id) > room.race.time), 'zweite Box überschreibt nicht und bleibt liegen');
+room.pickups(A, b2.x, b2.y); ok(A.item === 'rocket' && room.taken.get(b2.id) > room.race.time, 'zweite Box ersetzt das Item');
+const b3 = room.boxes.find(b => b.type === 'rocket' && b !== b2); if (b3) { room.pickups(A, b3.x, b3.y); ok(!(room.taken.get(b3.id) > room.race.time), 'gleiche Sorte bleibt für andere liegen'); }
+A.item = 'boost';
 // Überraschung
 A.item = null; const br = room.boxes.find(b => b.type === 'random'); room.pickups(A, br.x, br.y);
 ok(['boost', 'rocket', 'ram', 'banana', 'star'].includes(A.item) && evs(pl[0], 'pick').at(-1).surprise, 'Überraschungsbox gibt ein echtes Item: ' + A.item);

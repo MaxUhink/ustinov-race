@@ -13,7 +13,8 @@ export const ACTIONS = [
   ['up', 'Gas', ['ArrowUp']], ['down', 'Bremse / Rückwärts', ['ArrowDown']], ['left', 'Links lenken', ['ArrowLeft']], ['right', 'Rechts lenken', ['ArrowRight']],
   ['hb', 'Drift (Handbremse)', ['ShiftLeft', 'ShiftRight']], ['item', 'Item einsetzen', ['Space']], ['respawn', 'Zurück zum Checkpoint', ['KeyR']],
   ['shoot', 'Fußball: Schuss (halten = stärker)', ['Space']], ['boost', 'Fußball: Boost', ['Digit1']], ['rocket', 'Fußball: Rakete', ['Digit2']],
-  ['shield', 'Fußball: Schild', ['Digit3']], ['jump', 'Fußball: Sprung', ['KeyX']]
+  ['shield', 'Fußball: Schild', ['Digit3']], ['jump', 'Fußball: Sprung', ['KeyX']],
+  ['zoomIn', 'Ansicht näher (+)', ['BracketRight', 'NumpadAdd', 'Equal']], ['zoomOut', 'Ansicht weiter weg (−)', ['Slash', 'NumpadSubtract', 'Minus']]
 ];
 let custom = {}; try { custom = JSON.parse(localStorage.getItem('ur-keys') || '{}') || {}; } catch {}
 const saveKeys = () => { try { localStorage.setItem('ur-keys', JSON.stringify(custom)); } catch {} };
@@ -24,7 +25,7 @@ export function setKey(id, code) {        // Taste zuweisen; war sie schon verge
   custom[id] = code; if (twin && !keyOf(twin).length) custom[twin] = code; saveKeys();
 }
 export function resetKeys() { custom = {}; saveKeys(); }
-const NAMES = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: 'Leertaste', ShiftLeft: 'Umschalt', ShiftRight: 'Umschalt', ControlLeft: 'Strg', ControlRight: 'Strg', AltLeft: 'Alt', AltRight: 'Alt', Enter: 'Enter', Tab: 'Tab', Backspace: '⌫', CapsLock: 'Feststell' };
+const NAMES = { BracketRight: '+', Slash: '-', NumpadAdd: 'Num +', NumpadSubtract: 'Num -', Equal: '=', Minus: 'ß', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: 'Leertaste', ShiftLeft: 'Umschalt', ShiftRight: 'Umschalt', ControlLeft: 'Strg', ControlRight: 'Strg', AltLeft: 'Alt', AltRight: 'Alt', Enter: 'Enter', Tab: 'Tab', Backspace: '⌫', CapsLock: 'Feststell' };
 export const keyLabel = code => NAMES[code] || code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num ') || '?';
 const lookup = () => { const m = new Map(); for (const [id] of ACTIONS) for (const c of keyOf(id)) { if (!m.has(c)) m.set(c, []); m.get(c).push(id); } return m; };
 const HELD = ['up', 'down', 'left', 'right', 'hb'];
@@ -48,6 +49,7 @@ export function createInput(onAction) {
       else if (id === 'shoot' && has('soccer')) { onAction('shootDown'); used = true; }
       else if (has('soccer') && ['boost', 'rocket', 'shield'].includes(id)) { onAction('ab:' + id); used = true; }
       else if (has('soccer') && id === 'jump') { onAction('jump'); used = true; }
+      else if (id === 'zoomIn' || id === 'zoomOut') { onAction(id); used = true; }
     }
     if (used) e.preventDefault();
   });

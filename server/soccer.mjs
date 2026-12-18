@@ -7,8 +7,8 @@
 import { ARENA, soccerFormation, soccerStations, STATION_R, MAX_CHARGES } from '../public/src/shared/arena.mjs';
 import { CAR } from '../public/src/shared/config.mjs';
 
-export const TEAM_COLOR = { r: '#e53935', b: '#1e88e5' };
-export const TEAM_NAME = { r: 'Rot', b: 'Blau' };
+import { TEAM_KEYS, TEAM_COLOR, TEAM_NAME } from '../public/src/shared/teams.mjs';
+export { TEAM_KEYS, TEAM_COLOR, TEAM_NAME };
 export const ABIL = {                       // Fähigkeiten: Dauer (s). Statt Abklingzeit gibt es Ladungen (je 2), die man an den Stationen wieder auflädt.
   boost: { d: 3 }, rocket: {}, shield: { d: 3 }
 };

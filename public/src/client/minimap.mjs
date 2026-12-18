@@ -53,6 +53,7 @@ function arenaMinimap(canvas, ctx, course, world) {
     }
     if (!session) return;
     for (const c of session.race.cars.values()) {
+      if ((c.flags & 128) || c.benched) continue;
       ctx.fillStyle = c.color || '#999'; ctx.strokeStyle = c === car ? '#ffd54f' : '#fff'; ctx.lineWidth = (c === car ? 5 : 2.5) / sc;
       ctx.beginPath(); ctx.arc(c.x, c.y, (c === car ? 7 : 5) / sc, 0, 7); ctx.fill(); ctx.stroke();
     }

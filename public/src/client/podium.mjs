@@ -5,6 +5,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 export function showPodium(root, res, myId, extra = '', onReveal = () => {}) {
   if (res.soccer) return soccerPodium(root, res, extra, onReveal);
+  if (res.relay) return relayPodium(root, res, myId, extra, onReveal);
   const fin = res.list.filter(e => e.finished), top = fin.slice(0, 3);
   const byPlace = [null, top[0], top[1], top[2]];
   const step = p => { const e = byPlace[p]; return `<div class="step p${p}${e ? '' : ' empty'}" data-p="${p}"><div class="who">${e ? `<div class="name">${esc(e.name)}</div><div class="kind" style="background:${e.color}">${KINDS[e.kind]?.icon || '🚗'}</div><div class="time">${fmtTime(e.time)}</div>${e.say ? `<div class="say">„${esc(e.say)}“</div>` : ''}` : ''}</div><div class="block">${p}</div></div>`; };
@@ -47,6 +48,18 @@ function soccerPodium(root, res, extra, onReveal) {
     <div class="soccerScore"><b class="r">${s.r}</b><span>:</span><b class="b">${s.b}</b></div>
     <div class="rest card show" style="margin-top:14px">${scorers ? `<h2>⚽ Torschützen</h2><table class="board">${scorers}</table>` : '<p class="muted">Keine Tore gefallen.</p>'}
     <p class="muted" style="margin-top:10px"><b style="color:#ff6b66">Rot:</b> ${team('r')}<br><b style="color:#64b5f6">Blau:</b> ${team('b')}</p>${extra}</div>`;
+  root.classList.remove('hidden');
+  const t = setTimeout(() => { onReveal(1); if (w) confetti(); }, 600);
+  return { stop() { clearTimeout(t); document.querySelectorAll('.confetti').forEach(n => n.remove()); root.classList.add('hidden'); root.innerHTML = ''; } };
+}
+
+// Staffel: Teams nach Zieleinlauf, mit Mitgliedern (welche Teile) und Zeiten der Teilstrecken
+function relayPodium(root, res, myId, extra, onReveal) {
+  const T = res.relay.teams, w = T.find(t => t.finished && t.place === 1);
+  const rows = T.map(t => `<tr class="${t.members.some(m => m.id === myId) ? 'me' : ''}"><td>${t.finished ? t.place + '.' : '–'}</td><td><span class="dot" style="display:inline-block;background:${t.color};vertical-align:middle"></span> <b>Team ${esc(t.name)}</b><br><small>${t.members.map(m => `${KINDS[m.kind]?.icon || ''} ${esc(m.name)}${m.legs.length ? ' (Teil ' + m.legs.join(', ') + ')' : ''}`).join(' · ')}</small></td><td>${t.finished ? fmtTime(t.time) : 'nicht im Ziel'}</td><td><small>${t.legTimes.map(fmtTime).join(' · ')}</small></td></tr>`).join('');
+  root.innerHTML = `<h1>${w ? `🏆 Team ${esc(w.name)} gewinnt die Staffel!` : 'Staffel beendet'}</h1>
+    ${w ? `<div class="soccerScore"><b style="color:${w.color}">🏃 ${esc(w.name)}</b></div>` : ''}
+    <div class="rest card show" style="margin-top:14px"><h2>Ergebnis (${res.relay.legs} Teile pro Team)</h2><table class="board"><tr><th>Platz</th><th>Team</th><th>Zeit</th><th>Teilzeiten</th></tr>${rows}</table>${extra}</div>`;
   root.classList.remove('hidden');
   const t = setTimeout(() => { onReveal(1); if (w) confetti(); }, 600);
   return { stop() { clearTimeout(t); document.querySelectorAll('.confetti').forEach(n => n.remove()); root.classList.add('hidden'); root.innerHTML = ''; } };
