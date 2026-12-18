@@ -23,7 +23,7 @@ function clipHalf(pts, cx, cy, nx, ny) {
 const addPoly = (path, pts) => { pts.forEach((q, i) => i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])); path.closePath(); };
 
 export function buildScenery(world) {
-  const chunks = new Map();
+  const chunks = new Map(), trees = [];
   const chunk = (x, y) => { const k = Math.floor(x / CH) + ':' + Math.floor(y / CH); let c = chunks.get(k); if (!c) chunks.set(k, c = { x: Math.floor(x / CH) * CH, y: Math.floor(y / CH) * CH, fills: new Map(), ridges: new Path2D(), shadow: new Path2D(), dark: new Path2D(), gravel: new Path2D(), treeShadow: new Path2D(), crowns: TREE.map(() => new Path2D()), lights: new Path2D(), bush: new Path2D(), empty: true }); return c; };
   const fill = (c, col) => { let p = c.fills.get(col); if (!p) c.fills.set(col, p = new Path2D()); return p; };
 
@@ -88,6 +88,7 @@ export function buildScenery(world) {
       if (!ok) continue;
       world.queryObstacles(x - r - 1, y - r - 1, x + r + 1, y + r + 1, o => { if (!ok || !o.pts) return; if (pointInPoly(x, y, o.pts)) { ok = false; return; } for (let i = 0; i < o.pts.length; i++) { const a = o.pts[i], b = o.pts[(i + 1) % o.pts.length]; if (distPointSeg(x, y, a[0], a[1], b[0], b[1], null) < r * 0.6 + 0.4) { ok = false; return; } } });
       if (!ok || blocked.some(p => pointInPoly(x, y, p))) continue;
+      trees.push({ x, y, r, bush, s: hash(gx, gy, 6) });
       const c = chunk(x, y); c.empty = false;
       if (bush) { c.bush.moveTo(x + r, y); c.bush.arc(x, y, r, 0, Math.PI * 2); continue; }
       c.treeShadow.moveTo(x + r + 1.2, y + 1.4); c.treeShadow.arc(x + 1.2, y + 1.4, r, 0, Math.PI * 2);
@@ -97,6 +98,33 @@ export function buildScenery(world) {
         crown.moveTo(px + rr, py); crown.arc(px, py, rr, 0, Math.PI * 2);
       }
       c.lights.moveTo(x - r * 0.3 + r * 0.38, y - r * 0.3); c.lights.arc(x - r * 0.3, y - r * 0.3, r * 0.38, 0, Math.PI * 2);
+    }
+  }
+  // --- Straßenbäume vor der Schule (Foto der AG: geschnittene Platanen auf der Schulseite der Falkenstraße)
+  if (!world.arena && world.mainSchoolCenter) {
+    const C = world.mainSchoolCenter, SP = 12, RANGE = 95;
+    for (const r of world.roads) {
+      if (r.name !== 'Falkenstraße' || !r.hw) continue;
+      let carry = 0;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const a = r.pts[i], b = r.pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 0.1) continue;
+        const ux = dx / L, uy = dy / L;
+        for (let d = carry; d < L; d += SP) {
+          const px = a[0] + ux * d, py = a[1] + uy * d; if (Math.hypot(px - C[0], py - C[1]) > RANGE) continue;
+          let nx = -uy, ny = ux; if ((C[0] - px) * nx + (C[1] - py) * ny < 0) { nx = -nx; ny = -ny; }      // Seite zur Schule
+          const off = r.hw + 3.2, x = px + nx * off, y = py + ny * off, rr = 2.7, k = Math.round(x * 3 + y * 7);
+          let ok = true;
+          g.query(x - 3, y - 3, x + 3, y + 3, id => { const s2 = segs[id]; if (!s2[5] && distPointSeg(x, y, s2[0], s2[1], s2[2], s2[3], null) < s2[4] - 1.2) ok = false; });
+          world.queryObstacles(x - 1, y - 1, x + 1, y + 1, o => { if (o.pts && pointInPoly(x, y, o.pts)) ok = false; });
+          if (!ok) continue;
+          trees.push({ x, y, r: rr, bush: false, s: hash(k, 1, 6), avenue: true });
+          const c = chunk(x, y); c.empty = false;
+          c.treeShadow.moveTo(x + rr + 1.2, y + 1.4); c.treeShadow.arc(x + 1.2, y + 1.4, rr, 0, Math.PI * 2);
+          const crown = c.crowns[0]; crown.moveTo(x + rr, y); crown.arc(x, y, rr, 0, Math.PI * 2);
+          c.lights.moveTo(x - rr * 0.3 + rr * 0.38, y - rr * 0.3); c.lights.arc(x - rr * 0.3, y - rr * 0.3, rr * 0.38, 0, Math.PI * 2);
+        }
+        carry = ((carry - L) % SP + SP) % SP;
+      }
     }
   }
   const list = [...chunks.values()].filter(c => !c.empty);
@@ -115,6 +143,7 @@ export function buildScenery(world) {
 
   const visible = (v, pad = 10) => list.filter(c => c.x + CH > v[0] - pad && c.x < v[1] + pad && c.y + CH > v[2] - pad && c.y < v[3] + pad);
   return {
+    trees,
     drawGround(ctx, v) { ctx.fillStyle = grass(ctx); ctx.fillRect(v[0], v[2], v[1] - v[0], v[3] - v[2]); },
     drawRoofs(ctx, v) {
       const vis = visible(v);

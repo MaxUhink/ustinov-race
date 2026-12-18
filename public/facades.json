@@ -1,0 +1,69 @@
+{
+ "_anleitung": "Fassaden je Straße (für die AG). klinker = Anteil Klinkerhäuser 0 bis 1 (z. B. 0.3), putzfarben/klinkerfarben = Farben als #rrggbb. Leere Einträge {} = Zufall wie bisher. Nach dem Ändern einfach committen – das Spiel liest die Datei beim Laden.",
+ "_beispiel": {
+  "klinker": 0.5,
+  "putzfarben": [
+   "#f4efe6",
+   "#efe0c0"
+  ],
+  "klinkerfarben": [
+   "#9c5a45"
+  ]
+ },
+ "Am Driesch": {},
+ "Am Hang": {},
+ "Amselweg": {},
+ "Baumberger Chaussee": {},
+ "Brombeerhecke": {},
+ "Dachsbau": {},
+ "Deusserstraße": {},
+ "Elsterweg": {},
+ "Falkenstraße": {
+  "_quelle": "Foto der AG aus der Schule (gegenüber: weiße Reihenhäuser, gelber Klinker an Garagen/Giebeln, ein roter Klinkerbau)",
+  "klinker": 0.35,
+  "putzfarben": [
+   "#f3f0ea",
+   "#ece6da",
+   "#f1ead8"
+  ],
+  "klinkerfarben": [
+   "#d6c08e",
+   "#c8ad7a",
+   "#b0603f"
+  ]
+ },
+ "Fasanenweg": {},
+ "Finkenweg": {},
+ "Fuchspfad": {},
+ "Gänseweg": {},
+ "Habichtstraße": {},
+ "Haferbuckel": {},
+ "Hasenstraße": {},
+ "Holbeinstraße": {},
+ "Igelweg": {},
+ "Iltisstraße": {},
+ "Karlheinz-Stockhausen-Straße": {},
+ "Knipprather Straße": {},
+ "Kranichstraße": {},
+ "Lerchenweg": {},
+ "Lindenplatz": {},
+ "Lindenstraße": {},
+ "Ludwig-Richter-Weg": {},
+ "Marderstraße": {},
+ "Mittelstraße": {},
+ "Opladener Straße": {},
+ "Rabenstraße": {},
+ "Rehwechsel": {},
+ "Reiherstraße": {},
+ "Rotkehlchenweg": {},
+ "Rubensstraße": {},
+ "Schießhecke": {},
+ "Schwalbenstraße": {},
+ "Schwindstraße": {},
+ "Sperberstraße": {},
+ "Starenweg": {},
+ "Storchenweg": {},
+ "Tannenstraße": {},
+ "Wachtelstraße": {},
+ "Weberstraße": {}
+}
